@@ -1,5 +1,6 @@
 import { aiModules, type AiModule } from './aiModules';
 import { request } from './api';
+import { readCreationPeople } from './CreationFields';
 import { readMessenger, type Messenger } from './messenger';
 import { readPayments, type Payment } from './payments';
 import type { ProjectAccess } from './projects';
@@ -83,6 +84,10 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
         viewerId: typeof user?.id === 'string' ? user.id : '',
         people,
         canEdit: moduleAccess.some(entry => entry?.moduleKey === 'project_hub' && entry.permissions?.edit === true),
+        canCreate: ['manager', 'admin', 'superadmin'].includes(user?.role) &&
+          moduleAccess.some(entry => entry?.moduleKey === 'project_hub' && entry.permissions?.create === true),
+        canAssignManager: ['admin', 'superadmin'].includes(user?.role),
+        activePeople: readCreationPeople(data.people),
         canPublish: moduleAccess.some(entry => entry?.moduleKey === 'calendar' && entry.permissions?.create === true),
       } : undefined,
       paymentHistory: payments ? paymentHistory(data, people) : undefined,

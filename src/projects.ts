@@ -1,4 +1,6 @@
 import { request } from './api';
+import type { CreationPerson } from './CreationFields';
+import type { ProjectCreation } from './projectDocuments';
 
 export const workStatuses = {
   planned: 'Запланировано',
@@ -14,6 +16,9 @@ export type ProjectAccess = {
   viewerId: string;
   canEdit: boolean;
   canPublish: boolean;
+  canCreate: boolean;
+  canAssignManager: boolean;
+  activePeople: readonly CreationPerson[];
   people: ReadonlyMap<string, string>;
 };
 
@@ -30,6 +35,7 @@ export type Project = Named & {
   budget: number;
   currency: string;
   canEdit: boolean;
+  createdByUserId: string | null;
 };
 
 export type Workstream = Named & {
@@ -92,6 +98,7 @@ function readProject(value: unknown): Project | null {
     budget: p.budget, currency: p.currency, lifecycleStatus: p.lifecycleStatus, accessStatus: p.accessStatus,
     description: stringOrNull(p.description) ?? '', canEdit: p.canEdit === true,
     responsibleUserIds: strings(p.responsibleUserIds),
+    createdByUserId: stringOrNull(p.createdByUserId),
     startDate: stringOrNull(p.startDate), endDate: stringOrNull(p.endDate),
   };
 }
@@ -158,6 +165,19 @@ export function changeProjectItem(origin: string, token: string, current: Projec
     if (!saved || saved.id !== current.id || saved.projectId !== current.projectId) {
       throw new Error('Invalid project work response');
     }
+    return saved;
+  });
+}
+
+export function createProject(origin: string, token: string, creation: ProjectCreation) {
+  const { project, ...participants } = creation;
+  return request(origin, '/project-hub/projects', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...project, ...participants }),
+  }, async response => {
+    const saved = readProject(await response.json());
+    if (!saved) throw new Error('Invalid created project');
     return saved;
   });
 }

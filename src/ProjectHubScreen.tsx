@@ -3,6 +3,9 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from './api';
+import { CreationButton } from './CreationFields';
+import ProjectCreateForm from './ProjectCreateForm';
+import ProjectSourceFiles from './ProjectSourceFiles';
 import { changeProjectItem, loadProjectHub, workStatuses, type ProjectAccess, type ProjectHub,
   type WorkChange, type WorkStatus } from './projects';
 import { colors } from './theme';
@@ -25,12 +28,15 @@ export default function ProjectHubScreen({ access, request, disabled, workspaceE
   const insets = useSafeAreaInsets();
   const pending = useRef(false);
   const loadedAccess = useRef<ProjectAccess | null>(null);
+  const loadedCreatedId = useRef('');
   const [hub, setHub] = useState<ProjectHub | null>(null);
   const [busy, setBusy] = useState<'load' | 'save' | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [blocked, setBlocked] = useState(false);
   const [query, setQuery] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [createdId, setCreatedId] = useState('');
   const [onlyActive, setOnlyActive] = useState(true);
   const [projectId, setProjectId] = useState('');
   const [streamId, setStreamId] = useState('');
@@ -64,6 +70,10 @@ export default function ProjectHubScreen({ access, request, disabled, workspaceE
     try {
       const current = await request(loadProjectHub);
       setHub(current);
+      if (createdId && current.projects.some(row => row.id === createdId)) {
+        setProjectId(createdId);
+        setCreatedId('');
+      }
       setBlocked(false);
       setChoice(null);
       setReason('');
@@ -83,6 +93,12 @@ export default function ProjectHubScreen({ access, request, disabled, workspaceE
     void refresh();
   });
   useEffect(() => { refreshOnOpen(); }, [access, disabled]);
+  const refreshCreatedProject = useEffectEvent(() => {
+    if (!createdId || disabled || loadedCreatedId.current === createdId) return;
+    loadedCreatedId.current = createdId;
+    void refresh();
+  });
+  useEffect(() => { refreshCreatedProject(); }, [createdId, disabled]);
 
   async function save(change: WorkChange) {
     if (!item || pending.current || stop || blocked) return;
@@ -222,6 +238,7 @@ export default function ProjectHubScreen({ access, request, disabled, workspaceE
         <Text style={styles.meta}>Плановый бюджет · {money.format(project.budget)} {project.currency}</Text>
         {!!project.description && <Text style={styles.body}>{project.description}</Text>}
       </View>
+      <ProjectSourceFiles key={project.id} projectId={project.id} request={request} disabled={stop} />
       <Text accessibilityRole="header" style={styles.title}>Направления</Text>
       {directions.map(row =>
         <Pressable key={row.id} accessibilityRole="button" onPress={() => setStreamId(row.id)} style={styles.card}>
@@ -235,11 +252,26 @@ export default function ProjectHubScreen({ access, request, disabled, workspaceE
   const term = query.trim().toLocaleLowerCase();
   const visible = hub?.projects.filter(row => (!onlyActive || row.lifecycleStatus === 'active')
     && [row.title, row.code].some(part => part.toLocaleLowerCase().includes(term))) ?? [];
-  return <FlatList key="project-list" data={visible} keyExtractor={row => row.id}
+  return <>
+    {creating && access.canCreate && <ProjectCreateForm access={access} request={request} disabled={stop}
+      onClose={() => setCreating(false)}
+      onCreated={(id, row) => {
+        setCreating(false);
+        setMessage('Проект создан.');
+        if (row) {
+          setHub(current => current ? { ...current, projects: [row, ...current.projects.filter(value => value.id !== row.id)] }
+            : { projects: [row], workstreams: [], items: [] });
+          setProjectId(id);
+        } else {
+          setCreatedId(id);
+        }
+      }} />}
+    <FlatList key="project-list"  data={visible} keyExtractor={row => row.id}
     contentContainerStyle={content} keyboardShouldPersistTaps="handled"
     refreshing={busy === 'load'} onRefresh={stop ? undefined : () => void refresh()}
     ListHeaderComponent={<>
       {heading('Проекты')}
+      {access.canCreate && <CreationButton primary title="Новый проект" disabled={stop} onPress={() => setCreating(true)} />}
       <TextInput accessibilityLabel="Поиск проектов" placeholder="Название или код" placeholderTextColor={colors.muted}
         value={query} onChangeText={setQuery} clearButtonMode="while-editing" style={styles.input} />
       <View style={styles.filters}>
@@ -256,7 +288,8 @@ export default function ProjectHubScreen({ access, request, disabled, workspaceE
       <Text style={styles.title}>{row.title}</Text>
       <Text style={styles.meta}>Руководитель · {person(row.managerUserId)}</Text>
     </Pressable>}
-  />;
+  />
+  </>;
 }
 
 const styles = StyleSheet.create({
