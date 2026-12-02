@@ -10,6 +10,7 @@ import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
 import { loadPaymentArchive, type Payment, type PaymentArchive, type PaymentArchivePage } from './payments';
 import { PaymentProgress, TaskProgress, taskStatusLabels } from './ProgressSections';
+import ProjectHubScreen from './ProjectHubScreen';
 import type { Task } from './tasks';
 import { colors } from './theme';
 import type { AuthorizedRequest, PaymentHistoryContext, Workspace } from './workspace';
@@ -31,7 +32,7 @@ type Props = {
 };
 
 type RecordsSection = 'tasks' | 'payments';
-type Section = RecordsSection | 'aiModules' | 'messenger';
+type Section = typeof sections[number]['key'];
 type PaymentMode = 'active' | PaymentArchive;
 
 const paymentModes: ReadonlyArray<{ key: PaymentMode; title: string }> = [
@@ -43,6 +44,7 @@ type RecordItem = Task | Payment;
 
 const sections = [
   { key: 'tasks', title: 'Задачи', icon: 'checklist' },
+  { key: 'projectAccess', title: '\u041f\u0440\u043e\u0435\u043a\u0442\u044b', icon: 'folder' },
   { key: 'payments', title: 'Заявки на оплату', icon: 'creditcard' },
   { key: 'messenger', title: 'Мессенджер', icon: 'bubble.left.and.bubble.right' },
   { key: 'aiModules', title: 'ИИ-модули', icon: 'sparkles' },
@@ -206,7 +208,10 @@ export default function WorkspaceScreen({
           </Pressable>
         </View>
       </View>
-      {active?.key === 'messenger' && workspace?.messenger ? (
+      {active?.key === 'projectAccess' && workspace?.projectAccess ? (
+        <ProjectHubScreen access={workspace.projectAccess} disabled={actionsDisabled}
+          request={readDetails} workspaceError={workspaceError || signOutError} />
+      ) : active?.key === 'messenger' && workspace?.messenger ? (
         <MessengerScreen messenger={workspace.messenger} disabled={actionsDisabled} refreshing={loading}
           request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError} />
       ) : <FlatList<RecordItem>

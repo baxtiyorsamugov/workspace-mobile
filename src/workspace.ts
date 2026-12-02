@@ -2,6 +2,7 @@ import { aiModules, type AiModule } from './aiModules';
 import { request } from './api';
 import { readMessenger, type Messenger } from './messenger';
 import { readPayments, type Payment } from './payments';
+import type { ProjectAccess } from './projects';
 import { readTasks, type Task, type TaskViewer } from './tasks';
 
 export type PaymentHistoryContext = {
@@ -16,13 +17,14 @@ export type Workspace = {
   messenger: Messenger | null;
   aiModules: readonly AiModule[];
   paymentHistory?: PaymentHistoryContext;
+  projectAccess?: ProjectAccess;
 };
 
 export type AuthorizedRequest = <T>(load: (origin: string, token: string) => Promise<T>) => Promise<T>;
 
 type ModuleAccess = {
   moduleKey?: string;
-  permissions?: { view?: boolean };
+  permissions?: { view?: boolean; edit?: boolean; create?: boolean };
 };
 
 type Labelled = { id: string; label: string };
@@ -77,6 +79,12 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       payments,
       messenger: canView('messenger') ? readMessenger(data, people) : null,
       aiModules: aiModules.filter(({ key }) => canView(key)),
+      projectAccess: canView('project_hub') ? {
+        viewerId: typeof user?.id === 'string' ? user.id : '',
+        people,
+        canEdit: moduleAccess.some(entry => entry?.moduleKey === 'project_hub' && entry.permissions?.edit === true),
+        canPublish: moduleAccess.some(entry => entry?.moduleKey === 'calendar' && entry.permissions?.create === true),
+      } : undefined,
       paymentHistory: payments ? paymentHistory(data, people) : undefined,
     };
   });
