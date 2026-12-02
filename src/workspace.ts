@@ -1,5 +1,6 @@
 import { aiModules, type AiModule } from './aiModules';
 import { request } from './api';
+import { readCreationPeople, type CreationPerson } from './CreationFields';
 import { readMessenger, type Messenger } from './messenger';
 import { readPayments, type Payment } from './payments';
 import { readTasks, type Task, type TaskViewer } from './tasks';
@@ -12,7 +13,7 @@ export type PaymentHistoryContext = {
 export type Workspace = {
   tasks: Task[] | null;
   taskViewer?: TaskViewer;
-  grants?: ReadonlyMap<string, string>;
+  grants?: { people: ReadonlyMap<string, string>; creators: readonly CreationPerson[] | null };
   payments: Payment[] | null;
   messenger: Messenger | null;
   aiModules: readonly AiModule[];
@@ -23,7 +24,7 @@ export type AuthorizedRequest = <T>(load: (origin: string, token: string) => Pro
 
 type ModuleAccess = {
   moduleKey?: string;
-  permissions?: { view?: boolean };
+  permissions?: { view?: boolean; create?: boolean };
 };
 
 type Labelled = { id: string; label: string };
@@ -77,7 +78,11 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       } : undefined,
       payments,
       messenger: canView('messenger') ? readMessenger(data, people) : null,
-      grants: canView('grants') ? people : undefined,
+      grants: canView('grants') ? {
+        people,
+        creators: moduleAccess.some(entry => entry?.moduleKey === 'grants' && entry.permissions?.create === true)
+          ? readCreationPeople(data.people) : null,
+      } : undefined,
       aiModules: aiModules.filter(({ key }) => canView(key)),
       paymentHistory: payments ? paymentHistory(data, people) : undefined,
     };

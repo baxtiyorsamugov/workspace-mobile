@@ -1,4 +1,6 @@
 import { request } from './api';
+import type { DraftFile } from './CreationFields';
+import { uploadGrantFiles } from './grantUpload';
 
 export const grantStatuses = {
   launch_review: 'Разрешение запуска',
@@ -64,6 +66,7 @@ export type GrantDetail = Grant & {
   checklist: ChecklistItem[];
   events: GrantEvent[];
   pendingDeadlineRequest: Deadline | null;
+  attachments: { id: string; fileName: string }[];
 };
 
 function strings(value: unknown): string[] {
@@ -123,6 +126,8 @@ function readDetail(value: unknown, id: string): GrantDetail {
     authorUserId: typeof detail.authorUserId === 'string' ? detail.authorUserId : null,
     coAssigneeIds: strings(detail.coAssigneeIds), checklist: readChecklist(detail.checklist), events: readEvents(detail.events),
     pendingDeadlineRequest: readDeadline(detail.pendingDeadlineRequest),
+    attachments: Array.isArray(detail.attachments) ? detail.attachments.flatMap(file =>
+      typeof file?.id === 'string' && typeof file.fileName === 'string' ? [{ id: file.id, fileName: file.fileName }] : []) : [],
   };
 }
 
@@ -161,4 +166,37 @@ export function parseGrantDate(value: string): Date | null {
   const date = new Date(year, month - 1, day, hour, minute);
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
     && date.getHours() === hour && date.getMinutes() === minute ? date : null;
+}
+
+export type GrantCreation = {
+  requestId: string;
+  title: string;
+  description: string;
+  dueAt: string;
+  assigneeId: string;
+  coAssigneeIds: string[];
+  checklist: string[];
+};
+
+export type GrantRoute = { leaderUserId: string | null; chairUserId: string | null };
+
+export function loadGrantRoute(origin: string, token: string): Promise<GrantRoute> {
+  return request(origin, '/grants/settings', {
+    headers: { Authorization: 'Bearer ' + token },
+  }, async response => {
+    const result = await response.json();
+    return {
+      leaderUserId: typeof result?.leaderUserId === 'string' ? result.leaderUserId : null,
+      chairUserId: typeof result?.chairUserId === 'string' ? result.chairUserId : null,
+    };
+  });
+}
+
+export async function createGrant(origin: string, token: string, payload: GrantCreation, files: readonly DraftFile[]) {
+  if (files.length) return readDetail(await uploadGrantFiles(origin, token, payload, files), payload.requestId);
+  return request(origin, '/grants', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }, async response => readDetail(await response.json(), payload.requestId));
 }
