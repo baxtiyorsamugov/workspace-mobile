@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AiModulesPanel from './AiModulesPanel';
 import { ApiError } from './api';
 import type { Profile } from './auth';
+import GrantsScreen from './GrantsScreen';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
 import { loadPaymentArchive, type Payment, type PaymentArchive, type PaymentArchivePage } from './payments';
@@ -31,7 +32,7 @@ type Props = {
 };
 
 type RecordsSection = 'tasks' | 'payments';
-type Section = RecordsSection | 'aiModules' | 'messenger';
+type Section = typeof sections[number]['key'];
 type PaymentMode = 'active' | PaymentArchive;
 
 const paymentModes: ReadonlyArray<{ key: PaymentMode; title: string }> = [
@@ -45,6 +46,7 @@ const sections = [
   { key: 'tasks', title: 'Задачи', icon: 'checklist' },
   { key: 'payments', title: 'Заявки на оплату', icon: 'creditcard' },
   { key: 'messenger', title: 'Мессенджер', icon: 'bubble.left.and.bubble.right' },
+  { key: 'grants', title: '\u0413\u0440\u0430\u043d\u0442\u044b', icon: 'trophy' },
   { key: 'aiModules', title: 'ИИ-модули', icon: 'sparkles' },
 ] as const;
 
@@ -209,6 +211,9 @@ export default function WorkspaceScreen({
       {active?.key === 'messenger' && workspace?.messenger ? (
         <MessengerScreen messenger={workspace.messenger} disabled={actionsDisabled} refreshing={loading}
           request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError} />
+      ) : active?.key === 'grants' && workspace?.grants ? (
+        <GrantsScreen people={workspace.grants} disabled={actionsDisabled}
+          request={readDetails} workspaceError={workspaceError || signOutError} />
       ) : <FlatList<RecordItem>
         ref={list}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 20 }]}

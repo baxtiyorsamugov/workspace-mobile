@@ -12,6 +12,7 @@ export type PaymentHistoryContext = {
 export type Workspace = {
   tasks: Task[] | null;
   taskViewer?: TaskViewer;
+  grants?: ReadonlyMap<string, string>;
   payments: Payment[] | null;
   messenger: Messenger | null;
   aiModules: readonly AiModule[];
@@ -76,6 +77,7 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       } : undefined,
       payments,
       messenger: canView('messenger') ? readMessenger(data, people) : null,
+      grants: canView('grants') ? people : undefined,
       aiModules: aiModules.filter(({ key }) => canView(key)),
       paymentHistory: payments ? paymentHistory(data, people) : undefined,
     };
