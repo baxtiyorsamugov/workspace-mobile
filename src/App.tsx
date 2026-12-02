@@ -8,6 +8,7 @@ import {
 import { ApiError, apiOrigin } from './api';
 import { refreshSession, type Session, signIn, signOut } from './auth';
 import type { ChatUpdate } from './messenger';
+import type { Payment } from './payments';
 import type { Task } from './tasks';
 import { loadWorkspace, type AuthorizedRequest, type Workspace } from './workspace';
 import { colors } from './theme';
@@ -105,6 +106,16 @@ export default function App() {
       ? { ...current, tasks: current.tasks.map(item => item.id === task.id ? task : item) } : current);
   }
 
+  function updatePayment(payment: Payment) {
+    setWorkspace(current => {
+      if (!current?.payments) return current;
+      const payments = ['approved', 'rejected', 'cancelled'].includes(payment.status ?? '')
+        ? current.payments.filter(item => item.id !== payment.id)
+        : current.payments.map(item => item.id === payment.id ? payment : item);
+      return { ...current, payments };
+    });
+  }
+
   async function reload() {
     if (!origin || !session || pending.current) return;
     pending.current = true;
@@ -190,7 +201,8 @@ export default function App() {
       <WorkspaceScreen origin={origin} profile={session.user} workspace={workspace} loading={loadingWorkspace}
         readingDetails={readingDetails} readDetails={readDetails}
         signingOut={action === 'signing-out'} workspaceError={workspaceError} signOutError={message}
-        onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask} />
+        onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask}
+        onPaymentUpdate={updatePayment} />
     );
   }
 

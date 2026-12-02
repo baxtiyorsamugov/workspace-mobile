@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AiModulesPanel from './AiModulesPanel';
@@ -9,6 +9,7 @@ import type { Profile } from './auth';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
 import { loadPaymentArchive, type Payment, type PaymentArchive, type PaymentArchivePage } from './payments';
+import PaymentReview from './PaymentReview';
 import { PaymentProgress, TaskProgress, taskStatusLabels } from './ProgressSections';
 import type { Task } from './tasks';
 import { colors } from './theme';
@@ -28,6 +29,7 @@ type Props = {
   onSignOut: () => void;
   onChatUpdate: (id: string, patch: ChatUpdate) => void;
   onTaskUpdate: (task: Task) => void;
+  onPaymentUpdate: (payment: Payment) => void;
 };
 
 type RecordsSection = 'tasks' | 'payments';
@@ -79,7 +81,7 @@ function TaskDetails({ task }: { task: Task }) {
   );
 }
 
-function PaymentDetails({ payment, context }: { payment: Payment; context?: PaymentHistoryContext }) {
+function PaymentDetails({ payment, context, review }: { payment: Payment; context?: PaymentHistoryContext; review: ReactNode }) {
   return (
     <View style={styles.detailStack}>
       <View style={styles.paymentOverview}>
@@ -87,12 +89,13 @@ function PaymentDetails({ payment, context }: { payment: Payment; context?: Paym
         <Text style={styles.detailAmount}>{paymentAmount(payment)}</Text>
         <Status label={payment.statusLabel} />
       </View>
-      <PaymentProgress payment={payment} context={context} />
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.recordTitle}>Информация по заявке</Text>
         <Text style={styles.fieldLabel}>Назначение</Text>
         <Text style={styles.description}>{payment.purpose || 'Не указано.'}</Text>
       </View>
+      {review}
+      <PaymentProgress payment={payment} context={context} />
     </View>
   );
 }
@@ -107,7 +110,8 @@ function Status({ label }: { label: string }) {
 }
 
 export default function WorkspaceScreen({
-  origin, profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError, onRefresh, onSignOut, onChatUpdate, onTaskUpdate,
+  origin, profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError,
+  onRefresh, onSignOut, onChatUpdate, onTaskUpdate, onPaymentUpdate,
 }: Props) {
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<RecordItem>>(null);
@@ -119,7 +123,9 @@ export default function WorkspaceScreen({
   const [archiveError, setArchiveError] = useState<{ offset: number; message: string } | null>(null);
   const [archiveLoading, setArchiveLoading] = useState(false);
   const archivePending = useRef(false);
-  const [selection, setSelection] = useState<{ section: RecordsSection; id: string } | null>(null);
+  const [selection, setSelection] = useState<
+    { section: 'tasks'; id: string } | { section: 'payments'; id: string; summary: Payment } | null
+  >(null);
   const available = sections.filter(({ key }) => key === 'aiModules'
     ? Boolean(workspace?.aiModules.length) : workspace?.[key] != null);
   const active = available.find(({ key }) => key === activeKey) ?? available[0];
@@ -127,7 +133,7 @@ export default function WorkspaceScreen({
   const archiveMode = recordsSection === 'payments' && paymentMode !== 'active' ? paymentMode : null;
   const records: readonly RecordItem[] = archiveMode ? archive?.items ?? [] : recordsSection ? workspace?.[recordsSection] ?? [] : [];
   const selected = selection && selection.section === recordsSection
-    ? records.find(({ id }) => id === selection.id)
+    ? records.find(({ id }) => id === selection.id) ?? (selection.section === 'payments' ? selection.summary : undefined)
     : undefined;
   const search = query.trim().toLocaleLowerCase();
   const visibleRecords = search ? records.filter(item => {
@@ -290,7 +296,10 @@ export default function WorkspaceScreen({
               </Text>
             )}
             {selected && ('amount' in selected ? (
-              <PaymentDetails key={selected.id} payment={selected} context={workspace?.paymentHistory} />
+              <PaymentReview key={selected.id} summary={selected} canApprove={workspace?.canApprovePayments === true}
+                busy={actionsDisabled} request={readDetails} onUpdate={onPaymentUpdate}>
+                {(payment, review) => <PaymentDetails payment={payment} context={workspace?.paymentHistory} review={review} />}
+              </PaymentReview>
             ) : (
               <>
                 <TaskDetails task={selected} />
@@ -305,7 +314,9 @@ export default function WorkspaceScreen({
           return (
             <Pressable accessibilityRole="button" onPress={() => {
               list.current?.scrollToOffset({ offset: 0, animated: false });
-              setSelection({ section: recordsSection, id: item.id });
+              setSelection('amount' in item
+                ? { section: 'payments', id: item.id, summary: item }
+                : { section: 'tasks', id: item.id });
             }} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
               {'amount' in item ? (
                 <>
