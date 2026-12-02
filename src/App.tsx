@@ -8,8 +8,11 @@ import {
 import { ApiError, apiOrigin } from './api';
 import { refreshSession, type Session, signIn, signOut } from './auth';
 import type { ChatUpdate } from './messenger';
+import { markAllNotificationsRead, markNotificationRead, type WorkspaceNotification } from './notifications';
 import type { Task } from './tasks';
 import { loadWorkspace, type AuthorizedRequest, type Workspace } from './workspace';
+import { useWorkspaceEvents, type WorkspaceSnapshot } from './workspaceEvents';
+import type { WorkspaceUpdate } from './workspaceSocket';
 import { colors } from './theme';
 import WorkspaceScreen from './WorkspaceScreen';
 
@@ -29,6 +32,7 @@ export default function App() {
   const [workspaceError, setWorkspaceError] = useState('');
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const [readingDetails, setReadingDetails] = useState(false);
+  const [liveUpdate, setLiveUpdate] = useState<WorkspaceSnapshot>();
   const [message, setMessage] = useState('');
   const [action, setAction] = useState<'signing-in' | 'signing-out' | null>(null);
   const busy = action !== null;
@@ -58,21 +62,39 @@ export default function App() {
     }
   }
 
-  async function refreshWorkspace(api: string, current: Session) {
-    setLoadingWorkspace(true);
-    setWorkspaceError('');
+  async function refreshWorkspace(api: string, current: Session, live?: WorkspaceUpdate) {
+    if (!live) {
+      setLoadingWorkspace(true);
+      setWorkspaceError('');
+    }
     try {
       setWorkspace(await readWithSession(api, current, loadWorkspace));
+      if (live) setLiveUpdate(previous => ({ reset: (previous?.reset ?? 0) + Number(live === 'reset') }));
+      setWorkspaceError('');
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {
-        setWorkspace({ tasks: null, payments: null, messenger: null, aiModules: [] });
-      } else if (!(error instanceof ApiError) || error.status !== 401) {
+        setWorkspace({ tasks: null, payments: null, messenger: null, aiModules: [], notifications: [] });
+      } else if (!live && (!(error instanceof ApiError) || error.status !== 401)) {
         setWorkspaceError('Не удалось загрузить рабочее пространство. Проверьте соединение и обновите данные.');
       }
     } finally {
-      setLoadingWorkspace(false);
+      if (!live) setLoadingWorkspace(false);
     }
   }
+
+  useWorkspaceEvents(origin, session?.accessToken, async kind => {
+    if (!origin || !session) return true;
+    if (pending.current) return false;
+    pending.current = true;
+    setReadingDetails(true);
+    try {
+      await refreshWorkspace(origin, session, kind);
+      return true;
+    } finally {
+      pending.current = false;
+      setReadingDetails(false);
+    }
+  });
 
   const readDetails: AuthorizedRequest = async (load) => {
     if (!origin || !session) throw new ApiError(401, 'No active session');
@@ -96,13 +118,35 @@ export default function App() {
       const chats = patch.preview === undefined
         ? current.messenger.chats.map(item => item.id === id ? updated : item)
         : [updated, ...current.messenger.chats.filter(item => item.id !== id)];
-      return { ...current, messenger: { ...current.messenger, chats } };
+      const readAt = new Date().toISOString();
+      const notifications = patch.unread === 0 ? current.notifications.map(item =>
+        item.section === 'messenger' && item.entityId === id && !item.readAt ? { ...item, readAt } : item)
+        : current.notifications;
+      return { ...current, notifications, messenger: { ...current.messenger, chats } };
     });
   }
 
   function updateTask(task: Task) {
     setWorkspace(current => current?.tasks
       ? { ...current, tasks: current.tasks.map(item => item.id === task.id ? task : item) } : current);
+  }
+
+  async function readNotification(item: WorkspaceNotification) {
+    if (item.readAt) return;
+    const updated = await readDetails((api, token) => markNotificationRead(api, token, item.id));
+    setWorkspace(current => current && {
+      ...current, notifications: current.notifications.map(note => note.id === updated.id ? updated : note),
+    });
+  }
+
+  async function readAllNotifications() {
+    const ids = new Set(workspace?.notifications.filter(item => !item.readAt).map(item => item.id));
+    await readDetails(markAllNotificationsRead);
+    const readAt = new Date().toISOString();
+    setWorkspace(current => current && {
+      ...current, notifications: current.notifications.map(item =>
+        ids.has(item.id) && !item.readAt ? { ...item, readAt } : item),
+    });
   }
 
   async function reload() {
@@ -190,7 +234,8 @@ export default function App() {
       <WorkspaceScreen origin={origin} profile={session.user} workspace={workspace} loading={loadingWorkspace}
         readingDetails={readingDetails} readDetails={readDetails}
         signingOut={action === 'signing-out'} workspaceError={workspaceError} signOutError={message}
-        onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask} />
+        onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask}
+        liveUpdate={liveUpdate} onNotificationRead={readNotification} onNotificationsReadAll={readAllNotifications} />
     );
   }
 

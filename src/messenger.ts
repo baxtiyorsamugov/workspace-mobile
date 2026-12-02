@@ -34,6 +34,14 @@ export type Message = {
 export type MessagePage = { messages: Message[]; hasOlder: boolean };
 export const messageLengthLimit = 20_000;
 
+export function mergeRecentMessages(previous: MessagePage | null, recent: MessagePage): MessagePage {
+  if (!previous || !recent.hasOlder) return recent;
+  const ids = new Set(recent.messages.map(message => message.id));
+  const firstCommon = previous.messages.findIndex(message => ids.has(message.id));
+  if (firstCommon <= 0) return recent;
+  return { messages: [...previous.messages.slice(0, firstCommon), ...recent.messages], hasOlder: previous.hasOlder };
+}
+
 function stringIds(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
 }
