@@ -1,27 +1,328 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { SymbolView } from 'expo-symbols';
+import { type ComponentRef, useRef, useState } from 'react';
+import {
+  ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView,
+  StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View,
+} from 'react-native';
+import { ApiError, apiOrigin } from './api';
+import { refreshSession, type Session, signIn, signOut } from './auth';
+import type { ChatUpdate } from './messenger';
+import type { Task } from './tasks';
+import { loadWorkspace, type AuthorizedRequest, type Workspace } from './workspace';
+import { colors } from './theme';
+import WorkspaceScreen from './WorkspaceScreen';
+
+const origin = apiOrigin();
 
 export default function App() {
+  const { width } = useWindowDimensions();
+  const logoWidth = Math.min(240, width * 0.74);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [needsCode, setNeedsCode] = useState(false);
+  const [codeExpanded, setCodeExpanded] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [workspaceError, setWorkspaceError] = useState('');
+  const [loadingWorkspace, setLoadingWorkspace] = useState(false);
+  const [readingDetails, setReadingDetails] = useState(false);
+  const [message, setMessage] = useState('');
+  const [action, setAction] = useState<'signing-in' | 'signing-out' | null>(null);
+  const busy = action !== null;
+  const pending = useRef(false);
+  const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
+
+  async function readWithSession<T>(
+    api: string, current: Session, load: (origin: string, token: string) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await load(api, current.accessToken);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      try {
+        const refreshed = await refreshSession(api, current);
+        setSession(refreshed);
+        return await load(api, refreshed.accessToken);
+      } catch (refreshError) {
+        if (refreshError instanceof ApiError && refreshError.status === 401) {
+          setSession(null);
+          setWorkspace(null);
+          setWorkspaceError('');
+          setMessage('Сеанс истёк. Войдите снова.');
+        }
+        throw refreshError;
+      }
+    }
+  }
+
+  async function refreshWorkspace(api: string, current: Session) {
+    setLoadingWorkspace(true);
+    setWorkspaceError('');
+    try {
+      setWorkspace(await readWithSession(api, current, loadWorkspace));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) {
+        setWorkspace({ tasks: null, payments: null, messenger: null, aiModules: [] });
+      } else if (!(error instanceof ApiError) || error.status !== 401) {
+        setWorkspaceError('Не удалось загрузить рабочее пространство. Проверьте соединение и обновите данные.');
+      }
+    } finally {
+      setLoadingWorkspace(false);
+    }
+  }
+
+  const readDetails: AuthorizedRequest = async (load) => {
+    if (!origin || !session) throw new ApiError(401, 'No active session');
+    if (pending.current) throw new ApiError(409, 'Workspace request in progress');
+    pending.current = true;
+    setReadingDetails(true);
+    try {
+      return await readWithSession(origin, session, load);
+    } finally {
+      pending.current = false;
+      setReadingDetails(false);
+    }
+  };
+
+  function updateChat(id: string, patch: ChatUpdate) {
+    setWorkspace(current => {
+      if (!current?.messenger) return current;
+      const chat = current.messenger.chats.find(item => item.id === id);
+      if (!chat) return current;
+      const updated = { ...chat, ...patch };
+      const chats = patch.preview === undefined
+        ? current.messenger.chats.map(item => item.id === id ? updated : item)
+        : [updated, ...current.messenger.chats.filter(item => item.id !== id)];
+      return { ...current, messenger: { ...current.messenger, chats } };
+    });
+  }
+
+  function updateTask(task: Task) {
+    setWorkspace(current => current?.tasks
+      ? { ...current, tasks: current.tasks.map(item => item.id === task.id ? task : item) } : current);
+  }
+
+  async function reload() {
+    if (!origin || !session || pending.current) return;
+    pending.current = true;
+    try {
+      await refreshWorkspace(origin, session);
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  async function endSession() {
+    if (!origin || !session || pending.current) return;
+    pending.current = true;
+    setAction('signing-out');
+    setMessage('');
+    try {
+      await signOut(origin, session, setSession);
+      setSession(null);
+      setWorkspace(null);
+      setWorkspaceError('');
+    } catch {
+      setMessage('Не удалось завершить сеанс. Проверьте соединение и повторите попытку.');
+    } finally {
+      pending.current = false;
+      setAction(null);
+    }
+  }
+
+  async function submit() {
+    if (!origin || pending.current) return;
+    setMessage('');
+    if (!/^[a-z0-9._-]{3,64}$/i.test(username.trim())) {
+      setMessage('Введите логин, используя латинские буквы, цифры, точки, дефисы или подчёркивания.');
+      return;
+    }
+    if ([...password].length < 12) {
+      setMessage('Введите пароль длиной от 12 символов.');
+      return;
+    }
+    if ((needsCode || code.length > 0) && !/^\d{6}$/.test(code)) {
+      setMessage('Введите шесть цифр из приложения-аутентификатора.');
+      return;
+    }
+
+    pending.current = true;
+    setAction('signing-in');
+    Keyboard.dismiss();
+    try {
+      const signedIn = await signIn(origin, username.trim(), password, code || undefined);
+      setSession(signedIn);
+      setPassword('');
+      setCode('');
+      setNeedsCode(false);
+      setCodeExpanded(false);
+      setPasswordVisible(false);
+      await refreshWorkspace(origin, signedIn);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        if (error.detail === 'TOTP code required' || error.detail === 'Invalid or already used TOTP code') {
+          setNeedsCode(true);
+          setCode('');
+          setMessage(error.detail === 'TOTP code required'
+            ? 'Введите код из приложения-аутентификатора.'
+            : 'Код неверный или уже использован. Попробуйте новый.');
+        } else {
+          setNeedsCode(false);
+          setCode('');
+          setMessage('Проверьте логин и пароль.');
+        }
+      } else if (error instanceof ApiError && error.status === 429) {
+        setMessage('Слишком много попыток входа. Попробуйте позже.');
+      } else {
+        setMessage('Не удалось войти. Проверьте соединение и повторите попытку.');
+      }
+    } finally {
+      pending.current = false;
+      setAction(null);
+    }
+  }
+
+  if (origin && session) {
+    return (
+      <WorkspaceScreen origin={origin} profile={session.user} workspace={workspace} loading={loadingWorkspace}
+        readingDetails={readingDetails} readDetails={readDetails}
+        signingOut={action === 'signing-out'} workspaceError={workspaceError} signOutError={message}
+        onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask} />
+    );
+  }
+
+  const showCode = needsCode || codeExpanded;
+  const submitDisabled = !origin || busy || !username.trim() || !password;
+
   return (
-    <View style={styles.screen}>
-      <Text accessibilityRole="header" style={styles.title}>
-        Yuksalish Workspace
-      </Text>
-    </View>
+    <KeyboardAvoidingView style={styles.screen} behavior="padding">
+      <StatusBar barStyle="dark-content" />
+      <LinearGradient pointerEvents="none" colors={['#EDF8F7', '#DDECF2', '#F6F2FA']}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View pointerEvents="none" style={styles.lowerWash} />
+      <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="always"
+        keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
+        <View style={styles.brand}>
+          <Image source={require('./assets/yuksalish-logo-color.png')} accessible accessibilityLabel="Yuksalish"
+            resizeMode="contain" style={[styles.logo, { width: logoWidth, height: logoWidth * 1010 / 3058 }]} />
+          <Text style={styles.wordmark}>Workspace</Text>
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.intro}>
+            <Text accessibilityRole="header" style={styles.title}>Добро пожаловать</Text>
+            <Text style={styles.secondary}>Введите корпоративные данные доступа.</Text>
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Логин <Text style={styles.required}>*</Text></Text>
+            <TextInput accessibilityLabel="Логин" style={styles.input}
+              autoCapitalize="none" autoCorrect={false} textContentType="username"
+              maxLength={64} editable={!busy} value={username}
+              onChangeText={(value) => { setUsername(value); setNeedsCode(false); setCode(''); }}
+              returnKeyType="next" onSubmitEditing={() => passwordInput.current?.focus()} />
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Пароль <Text style={styles.required}>*</Text></Text>
+            <View style={styles.passwordRow}>
+              <TextInput ref={passwordInput} accessibilityLabel="Пароль" style={styles.passwordInput}
+                secureTextEntry={!passwordVisible} textContentType="password" maxLength={128} editable={!busy}
+                value={password} onChangeText={(value) => { setPassword(value); setNeedsCode(false); setCode(''); }}
+                returnKeyType="go" onSubmitEditing={submit} />
+              <Pressable accessibilityRole="button"
+                accessibilityLabel={passwordVisible ? 'Скрыть пароль' : 'Показать пароль'}
+                onPress={() => setPasswordVisible(value => !value)} style={styles.visibility}>
+                <SymbolView name={passwordVisible ? 'eye.slash' : 'eye'} size={18} tintColor={colors.muted} />
+              </Pressable>
+            </View>
+          </View>
+
+          <View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Двухфакторная авторизация"
+              accessibilityState={{ expanded: showCode, disabled: needsCode || busy }}
+              disabled={needsCode || busy}
+              onPress={() => { if (codeExpanded) setCode(''); setCodeExpanded(!codeExpanded); }}
+              style={styles.disclosure}>
+              <SymbolView name={showCode ? 'chevron.down' : 'chevron.right'} size={11} tintColor={colors.muted} />
+              <Text style={styles.disclosureText}>Двухфакторная авторизация</Text>
+            </Pressable>
+            {showCode && (
+              <View style={styles.field}>
+                <Text style={styles.label}>Код приложения-аутентификатора</Text>
+                <TextInput accessibilityLabel="Код подтверждения" style={styles.input}
+                  autoFocus={needsCode} keyboardType="number-pad" textContentType="oneTimeCode"
+                  maxLength={6} editable={!busy} value={code} onChangeText={(value) => {
+                    const digits = value.replace(/\D/g, '');
+                    setCode(digits);
+                    if (digits.length === 6) Keyboard.dismiss();
+                  }} />
+              </View>
+            )}
+          </View>
+
+          {(!origin || message) && (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {origin ? message : 'Адрес сервера Workspace не настроен.'}
+            </Text>
+          )}
+          <Pressable accessibilityRole="button" accessibilityState={{ disabled: submitDisabled, busy }}
+            disabled={submitDisabled} onPress={submit}
+            style={({ pressed }) => [styles.button, submitDisabled && styles.disabledButton, pressed && styles.pressed]}>
+            {busy ? <ActivityIndicator color={colors.navy} /> : (
+              <Text style={[styles.buttonText, submitDisabled && styles.disabledButtonText]}>Войти</Text>
+            )}
+          </Pressable>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f4f6f9',
-    padding: 24,
+  screen: { flex: 1, overflow: 'hidden', backgroundColor: '#EDF8F7' },
+  lowerWash: {
+    position: 'absolute', left: '-58%', right: '-26%', top: '15%', height: '52%',
+    backgroundColor: 'rgba(0, 145, 168, 0.045)', borderTopWidth: 1, borderColor: 'rgba(0, 145, 168, 0.09)',
+    borderTopLeftRadius: 150, borderTopRightRadius: 260, transform: [{ rotate: '-5deg' }],
   },
-  title: {
-    color: '#172239',
-    fontSize: 26,
-    fontWeight: '600',
-    textAlign: 'center',
+  content: { flexGrow: 1, alignItems: 'center', paddingTop: 26, paddingHorizontal: 16, paddingBottom: 28, gap: 26 },
+  brand: { width: '100%', alignItems: 'center', gap: 12 },
+  logo: { transform: [{ translateX: -6 }] },
+  wordmark: { color: colors.link, fontSize: 16, fontWeight: '700', letterSpacing: 2, textTransform: 'uppercase' },
+  card: {
+    width: '100%', maxWidth: 430, padding: 18, gap: 18, borderRadius: 22, borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.90)', backgroundColor: 'rgba(255, 255, 255, 0.91)',
+    boxShadow: '0 20px 36px rgba(41, 58, 85, 0.11)',
   },
+  intro: { gap: 3 },
+  title: { color: colors.navy, fontSize: 26, fontWeight: '700' },
+  secondary: { color: colors.muted, fontSize: 14 },
+  field: { gap: 6 },
+  label: { color: colors.ink, fontSize: 13, fontWeight: '600' },
+  required: { color: colors.error },
+  input: {
+    minHeight: 46, borderWidth: 1, borderColor: colors.line, borderRadius: 14,
+    backgroundColor: colors.surface, color: colors.ink, fontSize: 16, paddingHorizontal: 12,
+  },
+  passwordRow: {
+    flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: 14,
+    backgroundColor: colors.surface,
+  },
+  passwordInput: { flex: 1, minHeight: 44, color: colors.ink, fontSize: 16, paddingLeft: 12 },
+  visibility: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  disclosure: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  disclosureText: { flexShrink: 1, color: colors.muted, fontSize: 13, fontWeight: '500' },
+  error: { color: colors.error, fontSize: 14 },
+  button: {
+    minHeight: 46, justifyContent: 'center', alignItems: 'center',
+    borderRadius: 14, backgroundColor: colors.navy, padding: 10,
+  },
+  disabledButton: { backgroundColor: '#EEF0F1' },
+  pressed: { opacity: 0.78 },
+  buttonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  disabledButtonText: { color: '#5D6976' },
 });

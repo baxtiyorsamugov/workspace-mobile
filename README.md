@@ -1,21 +1,29 @@
 # Yuksalish Workspace Mobile
 
-Мобильное приложение Yuksalish Workspace для iOS и Android. Сейчас доступен стартовый экран на Expo, React Native и TypeScript.
+Первая версия Yuksalish Workspace Mobile рассчитана на iPhone. В приложении доступны выполнение и проверка задач, просмотр заявок на оплату с историей и архивом, а также мессенджер с историей чатов и отправкой текста. Раздел «ИИ-модули» открывает рабочие экраны платформы в браузере iPhone. Android запланирован на следующий этап.
 
-## Запуск
+## Запуск в iOS Simulator
 
-Установите Node.js 24 и pnpm 11.25.0.
+Установите Node.js 24, pnpm 11.25.0 и Xcode. Для локальной нативной сборки Expo SDK 58 требуется Xcode 26.4 или новее. Поддерживаемая версия macOS зависит от версии Xcode. [Требования Expo](https://docs.expo.dev/versions/latest/#support-for-android-and-ios-versions) · [Совместимость Xcode и macOS](https://developer.apple.com/xcode/system-requirements/)
+
+В Xcode установите среду iOS в Settings → Components и выберите Xcode Command Line Tools в Settings → Locations.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm start
+cp .env.example .env.local
+# Укажите HTTPS-адрес тестового шлюза Workspace в .env.local.
+pnpm ios
 ```
 
-Откройте QR-код в Expo Go совместимой версии. Для симулятора iOS с установленным Xcode используйте `pnpm ios`. Для запущенного эмулятора из Android Studio используйте `pnpm android`. [Настройка окружения Expo](https://docs.expo.dev/get-started/set-up-your-environment/)
+Для запуска приложения на физическом iPhone запустите `pnpm start` и откройте QR-код в Expo Go, если доступна версия, совместимая с Expo SDK 58. [Настройка окружения Expo](https://docs.expo.dev/get-started/set-up-your-environment/)
 
 ## Проверки и документация
 
+[GitHub Actions](.github/workflows/ci.yml) запускает проверки на pull request, при push в `main` и вручную. CI устанавливает зависимости по `pnpm-lock.yaml`, проверяет TypeScript и экспортирует JavaScript для iOS. Нативная сборка и TestFlight относятся к этапу пилота.
+
 - `pnpm typecheck` проверяет типы.
-- `pnpm exec expo export --platform all` проверяет сборку JavaScript для iOS и Android.
+- `pnpm exec expo export --platform ios` проверяет сборку JavaScript для iOS.
 - [Архитектура и интеграция](docs/architecture.md)
+- [Дорожная карта](docs/roadmap.md)
+- [Запуск и проверка пилота на iPhone](docs/ios-pilot.md)
 - [Правила для агентов](AGENTS.md) и [контекст для Codex](CODEX.md)
