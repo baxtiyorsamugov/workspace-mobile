@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { ApiError, apiOrigin } from './api';
 import { refreshSession, type Session, signIn, signOut } from './auth';
+import type { FeedPost } from './feed';
 import type { ChatUpdate } from './messenger';
 import type { Task } from './tasks';
 import { loadWorkspace, type AuthorizedRequest, type Workspace } from './workspace';
@@ -65,7 +66,7 @@ export default function App() {
       setWorkspace(await readWithSession(api, current, loadWorkspace));
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {
-        setWorkspace({ tasks: null, payments: null, messenger: null, aiModules: [] });
+        setWorkspace({ tasks: null, payments: null, messenger: null, feed: null, aiModules: [] });
       } else if (!(error instanceof ApiError) || error.status !== 401) {
         setWorkspaceError('Не удалось загрузить рабочее пространство. Проверьте соединение и обновите данные.');
       }
@@ -103,6 +104,21 @@ export default function App() {
   function updateTask(task: Task) {
     setWorkspace(current => current?.tasks
       ? { ...current, tasks: current.tasks.map(item => item.id === task.id ? task : item) } : current);
+  }
+
+  function updateFeedPost(post: FeedPost) {
+    setWorkspace(current => {
+      if (!current?.feed) return current;
+      const { posts } = current.feed;
+      const index = posts.findIndex(item => item.id === post.id);
+      const updated = [...posts];
+      if (index >= 0) updated[index] = post;
+      else {
+        const insertAt = posts.findIndex(item => !item.isPinned);
+        updated.splice(insertAt < 0 ? posts.length : insertAt, 0, post);
+      }
+      return { ...current, feed: { ...current.feed, posts: updated } };
+    });
   }
 
   async function reload() {
@@ -190,7 +206,7 @@ export default function App() {
       <WorkspaceScreen origin={origin} profile={session.user} workspace={workspace} loading={loadingWorkspace}
         readingDetails={readingDetails} readDetails={readDetails}
         signingOut={action === 'signing-out'} workspaceError={workspaceError} signOutError={message}
-        onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask} />
+        onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask} onFeedUpdate={updateFeedPost} />
     );
   }
 

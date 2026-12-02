@@ -1,5 +1,6 @@
 import { aiModules, type AiModule } from './aiModules';
 import { request } from './api';
+import { readFeedPosts, type Feed } from './feed';
 import { readMessenger, type Messenger } from './messenger';
 import { readPayments, type Payment } from './payments';
 import { readTasks, type Task, type TaskViewer } from './tasks';
@@ -14,6 +15,7 @@ export type Workspace = {
   taskViewer?: TaskViewer;
   payments: Payment[] | null;
   messenger: Messenger | null;
+  feed: Feed | null;
   aiModules: readonly AiModule[];
   paymentHistory?: PaymentHistoryContext;
 };
@@ -22,7 +24,7 @@ export type AuthorizedRequest = <T>(load: (origin: string, token: string) => Pro
 
 type ModuleAccess = {
   moduleKey?: string;
-  permissions?: { view?: boolean };
+  permissions?: { view?: boolean; create?: boolean; edit?: boolean };
 };
 
 type Labelled = { id: string; label: string };
@@ -65,6 +67,7 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       entry?.moduleKey === key && entry.permissions?.view === true);
     const payments = canView('payment_requests') ? readPayments(data.requests) : null;
     const people = workspacePeople(data.people);
+    const feed = moduleAccess.find(entry => entry?.moduleKey === 'feed')?.permissions;
     const user = data.currentUser;
 
     return {
@@ -76,6 +79,9 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       } : undefined,
       payments,
       messenger: canView('messenger') ? readMessenger(data, people) : null,
+      feed: feed?.view === true ? {
+        posts: readFeedPosts(data.feedPosts), people, canCreate: feed.create === true, canInteract: feed.edit === true,
+      } : null,
       aiModules: aiModules.filter(({ key }) => canView(key)),
       paymentHistory: payments ? paymentHistory(data, people) : undefined,
     };

@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AiModulesPanel from './AiModulesPanel';
 import { ApiError } from './api';
 import type { Profile } from './auth';
+import type { FeedPost } from './feed';
+import FeedScreen from './FeedScreen';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
 import { loadPaymentArchive, type Payment, type PaymentArchive, type PaymentArchivePage } from './payments';
@@ -28,10 +30,11 @@ type Props = {
   onSignOut: () => void;
   onChatUpdate: (id: string, patch: ChatUpdate) => void;
   onTaskUpdate: (task: Task) => void;
+  onFeedUpdate: (post: FeedPost) => void;
 };
 
 type RecordsSection = 'tasks' | 'payments';
-type Section = RecordsSection | 'aiModules' | 'messenger';
+type Section = RecordsSection | 'aiModules' | 'messenger' | 'feed';
 type PaymentMode = 'active' | PaymentArchive;
 
 const paymentModes: ReadonlyArray<{ key: PaymentMode; title: string }> = [
@@ -45,6 +48,7 @@ const sections = [
   { key: 'tasks', title: 'Задачи', icon: 'checklist' },
   { key: 'payments', title: 'Заявки на оплату', icon: 'creditcard' },
   { key: 'messenger', title: 'Мессенджер', icon: 'bubble.left.and.bubble.right' },
+  { key: 'feed', title: 'Лента', icon: 'newspaper' },
   { key: 'aiModules', title: 'ИИ-модули', icon: 'sparkles' },
 ] as const;
 
@@ -107,7 +111,7 @@ function Status({ label }: { label: string }) {
 }
 
 export default function WorkspaceScreen({
-  origin, profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError, onRefresh, onSignOut, onChatUpdate, onTaskUpdate,
+  origin, profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError, onRefresh, onSignOut, onChatUpdate, onTaskUpdate, onFeedUpdate,
 }: Props) {
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<RecordItem>>(null);
@@ -209,6 +213,9 @@ export default function WorkspaceScreen({
       {active?.key === 'messenger' && workspace?.messenger ? (
         <MessengerScreen messenger={workspace.messenger} disabled={actionsDisabled} refreshing={loading}
           request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError} />
+      ) : active?.key === 'feed' && workspace?.feed ? (
+        <FeedScreen feed={workspace.feed} disabled={actionsDisabled} refreshing={loading}
+          request={readDetails} refresh={onRefresh} onUpdate={onFeedUpdate} error={workspaceError || signOutError} />
       ) : <FlatList<RecordItem>
         ref={list}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 20 }]}
