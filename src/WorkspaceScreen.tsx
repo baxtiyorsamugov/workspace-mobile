@@ -11,6 +11,7 @@ import MessengerScreen from './MessengerScreen';
 import { loadPaymentArchive, type Payment, type PaymentArchive, type PaymentArchivePage } from './payments';
 import { PaymentProgress, TaskProgress, taskStatusLabels } from './ProgressSections';
 import type { Task } from './tasks';
+import TeamOverviewScreen from './TeamOverviewScreen';
 import { colors } from './theme';
 import type { AuthorizedRequest, PaymentHistoryContext, Workspace } from './workspace';
 
@@ -31,7 +32,7 @@ type Props = {
 };
 
 type RecordsSection = 'tasks' | 'payments';
-type Section = RecordsSection | 'aiModules' | 'messenger';
+type Section = typeof sections[number]['key'];
 type PaymentMode = 'active' | PaymentArchive;
 
 const paymentModes: ReadonlyArray<{ key: PaymentMode; title: string }> = [
@@ -42,6 +43,7 @@ const paymentModes: ReadonlyArray<{ key: PaymentMode; title: string }> = [
 type RecordItem = Task | Payment;
 
 const sections = [
+  { key: 'teamOverview', title: '\u041e\u0431\u0437\u043e\u0440 \u043a\u043e\u043c\u0430\u043d\u0434\u044b', icon: 'person.2' },
   { key: 'tasks', title: 'Задачи', icon: 'checklist' },
   { key: 'payments', title: 'Заявки на оплату', icon: 'creditcard' },
   { key: 'messenger', title: 'Мессенджер', icon: 'bubble.left.and.bubble.right' },
@@ -113,6 +115,7 @@ export default function WorkspaceScreen({
   const list = useRef<FlatList<RecordItem>>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeKey, setActiveKey] = useState<Section>('tasks');
+  const [openedFromTeam, setOpenedFromTeam] = useState(false);
   const [query, setQuery] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('active');
   const [archive, setArchive] = useState<PaymentArchivePage | null>(null);
@@ -181,6 +184,7 @@ export default function WorkspaceScreen({
   function changeSection(key: Section) {
     list.current?.scrollToOffset({ offset: 0, animated: false });
     setSelection(null);
+    setOpenedFromTeam(false);
     if (active?.key !== key) setQuery('');
     setActiveKey(key);
     setMenuOpen(false);
@@ -206,7 +210,15 @@ export default function WorkspaceScreen({
           </Pressable>
         </View>
       </View>
-      {active?.key === 'messenger' && workspace?.messenger ? (
+      {active?.key === 'teamOverview' && workspace?.teamOverview ? (
+        <TeamOverviewScreen identity={workspace.teamOverview} tasks={workspace.tasks}
+          request={readDetails} disabled={actionsDisabled} workspaceError={workspaceError || signOutError}
+          onOpenTask={id => {
+            changeSection('tasks');
+            setOpenedFromTeam(true);
+            setSelection({ section: 'tasks', id });
+          }} />
+      ) : active?.key === 'messenger' && workspace?.messenger ? (
         <MessengerScreen messenger={workspace.messenger} disabled={actionsDisabled} refreshing={loading}
           request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError} />
       ) : <FlatList<RecordItem>
@@ -224,10 +236,10 @@ export default function WorkspaceScreen({
             {!menuOpen && !!signOutError && <Text accessibilityRole="alert" style={styles.error}>{signOutError}</Text>}
             <View style={selected ? styles.heading : styles.sectionHeading}>
               {selected && (
-                <Pressable accessibilityRole="button" accessibilityLabel={'amount' in selected ? 'К заявкам' : 'К задачам'}
-                  onPress={() => setSelection(null)} style={styles.backAction}>
+                <Pressable accessibilityRole="button" accessibilityLabel={openedFromTeam ? 'К обзору команды' : 'amount' in selected ? 'К заявкам' : 'К задачам'}
+                  onPress={() => openedFromTeam ? changeSection('teamOverview') : setSelection(null)} style={styles.backAction}>
                   <SymbolView name="chevron.left" size={14} tintColor={colors.link} />
-                  <Text style={styles.link}>{'amount' in selected ? 'К заявкам' : 'К задачам'}</Text>
+                  <Text style={styles.link}>{openedFromTeam ? 'К обзору команды' : 'amount' in selected ? 'К заявкам' : 'К задачам'}</Text>
                 </Pressable>
               )}
               {selected && 'amount' in selected && <Text style={styles.secondary}>{selected.number}</Text>}
