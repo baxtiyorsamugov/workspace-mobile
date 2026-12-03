@@ -7,6 +7,8 @@ import AiModulesPanel from './AiModulesPanel';
 import { ApiError } from './api';
 import { CreationButton } from './CreationFields';
 import type { Profile } from './auth';
+import type { FeedPost } from './feed';
+import FeedScreen from './FeedScreen';
 import GrantsScreen from './GrantsScreen';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
@@ -37,6 +39,7 @@ type Props = {
   onSignOut: () => void;
   onChatUpdate: (id: string, patch: ChatUpdate) => void;
   onTaskUpdate: (task: Task) => void;
+  onFeedUpdate: (post: FeedPost) => void;
   liveUpdate?: WorkspaceSnapshot;
   onNotificationRead: (item: WorkspaceNotification) => Promise<void>;
   onNotificationsReadAll: () => Promise<void>;
@@ -61,6 +64,7 @@ const sections = [
   { key: 'payments', title: 'Заявки на оплату', icon: 'creditcard' },
   { key: 'messenger', title: 'Мессенджер', icon: 'bubble.left.and.bubble.right' },
   { key: 'grants', title: '\u0413\u0440\u0430\u043d\u0442\u044b', icon: 'trophy' },
+  { key: 'feed', title: 'Лента', icon: 'newspaper' },
   { key: 'aiModules', title: 'ИИ-модули', icon: 'sparkles' },
 ] as const;
 
@@ -132,7 +136,7 @@ function Status({ label }: { label: string }) {
 
 export default function WorkspaceScreen({
   origin, profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError,
-  onRefresh, onSignOut, onChatUpdate, onTaskUpdate, onPaymentUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
+  onRefresh, onSignOut, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
 }: Props) {
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<RecordItem>>(null);
@@ -348,6 +352,9 @@ export default function WorkspaceScreen({
       ) : active?.key === 'grants' && workspace?.grants ? (
         <GrantsScreen people={workspace.grants.people} creators={workspace.grants.creators} disabled={actionsDisabled}
           request={readDetails} workspaceError={workspaceError || signOutError} />
+      ) : active?.key === 'feed' && workspace?.feed ? (
+        <FeedScreen feed={workspace.feed} disabled={actionsDisabled} refreshing={loading}
+          request={readDetails} refresh={onRefresh} onUpdate={onFeedUpdate} error={workspaceError || signOutError} />
       ) : <FlatList<RecordItem>
         ref={list}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 20 }]}

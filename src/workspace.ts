@@ -2,6 +2,7 @@ import { aiModules, type AiModule } from './aiModules';
 import { request } from './api';
 import { readCreationPeople, type CreationPerson } from './CreationFields';
 import { paymentEvents, type PaymentCreator } from './paymentCreation';
+import { readFeedPosts, type Feed } from './feed';
 import { readMessenger, type Messenger } from './messenger';
 import { readNotifications, type WorkspaceNotification } from './notifications';
 import { readPayments, type Payment } from './payments';
@@ -22,6 +23,7 @@ export type Workspace = {
   paymentCreator?: PaymentCreator;
   messenger: Messenger | null;
   teamOverview?: { userId: string };
+  feed: Feed | null;
   aiModules: readonly AiModule[];
   notifications: readonly WorkspaceNotification[];
   paymentHistory?: PaymentHistoryContext;
@@ -75,6 +77,7 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       entry?.moduleKey === key && entry.permissions?.view === true);
     const payments = canView('payment_requests') ? readPayments(data.requests) : null;
     const people = workspacePeople(data.people);
+    const feed = moduleAccess.find(entry => entry?.moduleKey === 'feed')?.permissions;
     const user = data.currentUser;
 
     return {
@@ -99,6 +102,9 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
         creators: moduleAccess.some(entry => entry?.moduleKey === 'grants' && entry.permissions?.create === true)
           ? readCreationPeople(data.people) : null,
       } : undefined,
+      feed: feed?.view === true ? {
+        posts: readFeedPosts(data.feedPosts), people, canCreate: feed.create === true, canInteract: feed.edit === true,
+      } : null,
       aiModules: aiModules.filter(({ key }) => canView(key)),
       notifications: readNotifications(data.notifications),
       projectAccess: canView('project_hub') ? {
