@@ -1,6 +1,6 @@
 import { aiModules, type AiModule } from './aiModules';
 import { request } from './api';
-import { readCreationPeople } from './CreationFields';
+import { readCreationPeople, type CreationPerson } from './CreationFields';
 import { paymentEvents, type PaymentCreator } from './paymentCreation';
 import { readMessenger, type Messenger } from './messenger';
 import { readNotifications, type WorkspaceNotification } from './notifications';
@@ -16,6 +16,7 @@ export type PaymentHistoryContext = {
 export type Workspace = {
   tasks: Task[] | null;
   taskViewer?: TaskViewer;
+  grants?: { people: ReadonlyMap<string, string>; creators: readonly CreationPerson[] | null };
   payments: Payment[] | null;
   canApprovePayments?: boolean;
   paymentCreator?: PaymentCreator;
@@ -91,6 +92,11 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
           viewerId: user.id, people: readCreationPeople(data.people), events: paymentEvents(data.calendarEvents),
         } : undefined,
       messenger: canView('messenger') ? readMessenger(data, people) : null,
+      grants: canView('grants') ? {
+        people,
+        creators: moduleAccess.some(entry => entry?.moduleKey === 'grants' && entry.permissions?.create === true)
+          ? readCreationPeople(data.people) : null,
+      } : undefined,
       aiModules: aiModules.filter(({ key }) => canView(key)),
       notifications: readNotifications(data.notifications),
       projectAccess: canView('project_hub') ? {

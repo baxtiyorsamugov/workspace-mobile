@@ -7,6 +7,7 @@ import AiModulesPanel from './AiModulesPanel';
 import { ApiError } from './api';
 import { CreationButton } from './CreationFields';
 import type { Profile } from './auth';
+import GrantsScreen from './GrantsScreen';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
 import NotificationCenter, { NotificationBanner } from './NotificationCenter';
@@ -57,6 +58,7 @@ const sections = [
   { key: 'projectAccess', title: '\u041f\u0440\u043e\u0435\u043a\u0442\u044b', icon: 'folder' },
   { key: 'payments', title: 'Заявки на оплату', icon: 'creditcard' },
   { key: 'messenger', title: 'Мессенджер', icon: 'bubble.left.and.bubble.right' },
+  { key: 'grants', title: '\u0413\u0440\u0430\u043d\u0442\u044b', icon: 'trophy' },
   { key: 'aiModules', title: 'ИИ-модули', icon: 'sparkles' },
 ] as const;
 
@@ -331,6 +333,9 @@ export default function WorkspaceScreen({
         <MessengerScreen messenger={workspace.messenger} disabled={actionsDisabled} refreshing={loading}
           request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError}
           liveUpdate={liveUpdate} target={chatTarget} covered={notificationsOpen || menuOpen} />
+      ) : active?.key === 'grants' && workspace?.grants ? (
+        <GrantsScreen people={workspace.grants.people} creators={workspace.grants.creators} disabled={actionsDisabled}
+          request={readDetails} workspaceError={workspaceError || signOutError} />
       ) : <FlatList<RecordItem>
         ref={list}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 20 }]}
