@@ -25,6 +25,7 @@ export type Workspace = {
   teamOverview?: { userId: string };
   feed: Feed | null;
   aiModules: readonly AiModule[];
+  employees?: true;
   notifications: readonly WorkspaceNotification[];
   paymentHistory?: PaymentHistoryContext;
   projectAccess?: ProjectAccess;
@@ -106,6 +107,7 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
         posts: readFeedPosts(data.feedPosts), people, canCreate: feed.create === true, canInteract: feed.edit === true,
       } : null,
       aiModules: aiModules.filter(({ key }) => canView(key)),
+      employees: canView('employees') ? true : undefined,
       notifications: readNotifications(data.notifications),
       projectAccess: canView('project_hub') ? {
         viewerId: typeof user?.id === 'string' ? user.id : '',
