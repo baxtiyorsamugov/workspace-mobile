@@ -18,6 +18,7 @@ import PaymentReview from './PaymentReview';
 import { PaymentProgress, TaskProgress, taskStatusLabels } from './ProgressSections';
 import ProjectHubScreen from './ProjectHubScreen';
 import type { Task } from './tasks';
+import TeamOverviewScreen from './TeamOverviewScreen';
 import { colors } from './theme';
 import type { AuthorizedRequest, PaymentHistoryContext, Workspace } from './workspace';
 import type { WorkspaceSnapshot } from './workspaceEvents';
@@ -54,6 +55,7 @@ const paymentModes: ReadonlyArray<{ key: PaymentMode; title: string }> = [
 type RecordItem = Task | Payment;
 
 const sections = [
+  { key: 'teamOverview', title: '\u041e\u0431\u0437\u043e\u0440 \u043a\u043e\u043c\u0430\u043d\u0434\u044b', icon: 'person.2' },
   { key: 'tasks', title: 'Задачи', icon: 'checklist' },
   { key: 'projectAccess', title: '\u041f\u0440\u043e\u0435\u043a\u0442\u044b', icon: 'folder' },
   { key: 'payments', title: 'Заявки на оплату', icon: 'creditcard' },
@@ -140,6 +142,7 @@ export default function WorkspaceScreen({
   const seenNotices = useRef<Set<string> | null>(null);
   const [chatTarget, setChatTarget] = useState<{ id: string | null }>();
   const [activeKey, setActiveKey] = useState<Section>('tasks');
+  const [openedFromTeam, setOpenedFromTeam] = useState(false);
   const [query, setQuery] = useState('');
   const [creatingPayment, setCreatingPayment] = useState(false);
   const [submittedPaymentId, setSubmittedPaymentId] = useState('');
@@ -281,6 +284,7 @@ export default function WorkspaceScreen({
   function changeSection(key: Section) {
     list.current?.scrollToOffset({ offset: 0, animated: false });
     setSelection(null);
+    setOpenedFromTeam(false);
     if (active?.key !== key) setQuery('');
     setActiveKey(key);
     setMenuOpen(false);
@@ -326,7 +330,15 @@ export default function WorkspaceScreen({
           list.current?.scrollToOffset({ offset: 0, animated: false });
           setSelection({ section: 'payments', id: payment.id, summary: payment });
         }} />}
-      {active?.key === 'projectAccess' && workspace?.projectAccess ? (
+      {active?.key === 'teamOverview' && workspace?.teamOverview ? (
+        <TeamOverviewScreen identity={workspace.teamOverview} tasks={workspace.tasks}
+          request={readDetails} disabled={actionsDisabled} workspaceError={workspaceError || signOutError}
+          onOpenTask={id => {
+            changeSection('tasks');
+            setOpenedFromTeam(true);
+            setSelection({ section: 'tasks', id });
+          }} />
+      ) : active?.key === 'projectAccess' && workspace?.projectAccess ? (
         <ProjectHubScreen access={workspace.projectAccess} disabled={actionsDisabled}
           request={readDetails} workspaceError={workspaceError || signOutError} />
       ) : active?.key === 'messenger' && workspace?.messenger ? (
@@ -351,10 +363,10 @@ export default function WorkspaceScreen({
             {!menuOpen && !!signOutError && <Text accessibilityRole="alert" style={styles.error}>{signOutError}</Text>}
             <View style={selected ? styles.heading : styles.sectionHeading}>
               {selected && (
-                <Pressable accessibilityRole="button" accessibilityLabel={'amount' in selected ? 'К заявкам' : 'К задачам'}
-                  onPress={() => setSelection(null)} style={styles.backAction}>
+                <Pressable accessibilityRole="button" accessibilityLabel={openedFromTeam ? 'К обзору команды' : 'amount' in selected ? 'К заявкам' : 'К задачам'}
+                  onPress={() => openedFromTeam ? changeSection('teamOverview') : setSelection(null)} style={styles.backAction}>
                   <SymbolView name="chevron.left" size={14} tintColor={colors.link} />
-                  <Text style={styles.link}>{'amount' in selected ? 'К заявкам' : 'К задачам'}</Text>
+                  <Text style={styles.link}>{openedFromTeam ? 'К обзору команды' : 'amount' in selected ? 'К заявкам' : 'К задачам'}</Text>
                 </Pressable>
               )}
               {selected && 'amount' in selected && <Text style={styles.secondary}>{selected.number}</Text>}

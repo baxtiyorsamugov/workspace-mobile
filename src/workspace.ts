@@ -21,6 +21,7 @@ export type Workspace = {
   canApprovePayments?: boolean;
   paymentCreator?: PaymentCreator;
   messenger: Messenger | null;
+  teamOverview?: { userId: string };
   aiModules: readonly AiModule[];
   notifications: readonly WorkspaceNotification[];
   paymentHistory?: PaymentHistoryContext;
@@ -77,6 +78,7 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
     const user = data.currentUser;
 
     return {
+      teamOverview: canView('team_overview') && typeof user?.id === 'string' ? { userId: user.id } : undefined,
       tasks: canView('tasks') ? readTasks(data.tasks) : null,
       taskViewer: typeof user?.id === 'string' && user.id ? {
         id: user.id,
