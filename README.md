@@ -19,6 +19,8 @@ pnpm ios
 
 ## Проверки и документация
 
+Пункт «Сотрудники» открывает справочник с поиском и карточками сотрудников. Для просмотра требуется право `employees.view`.
+
 [GitHub Actions](.github/workflows/ci.yml) запускает проверки на pull request, при push в `main` и вручную. CI устанавливает зависимости по `pnpm-lock.yaml`, проверяет TypeScript и экспортирует JavaScript для iOS. Нативная сборка и TestFlight относятся к этапу пилота.
 
 - `pnpm typecheck` проверяет типы.

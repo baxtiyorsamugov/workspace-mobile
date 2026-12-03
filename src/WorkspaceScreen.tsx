@@ -9,6 +9,7 @@ import type { AiModule } from './aiModules';
 import { ApiError } from './api';
 import { CreationButton } from './CreationFields';
 import type { Profile } from './auth';
+import EmployeesScreen from './EmployeesScreen';
 import type { FeedPost } from './feed';
 import FeedScreen from './FeedScreen';
 import GrantsScreen from './GrantsScreen';
@@ -60,6 +61,7 @@ type RecordItem = Task | Payment;
 
 const sections = [
   { key: 'teamOverview', title: 'Обзор команды', icon: 'person.2' },
+  { key: 'employees', title: 'Сотрудники', icon: 'person.crop.rectangle' },
   { key: 'tasks', title: 'Задачи', icon: 'checklist' },
   { key: 'projectAccess', title: 'Проекты', icon: 'folder' },
   { key: 'payments', title: 'Заявки на оплату', icon: 'creditcard' },
@@ -359,6 +361,8 @@ export default function WorkspaceScreen({
       ) : active?.key === 'feed' && workspace?.feed ? (
         <FeedScreen feed={workspace.feed} disabled={actionsDisabled} refreshing={loading}
           request={readDetails} refresh={onRefresh} onUpdate={onFeedUpdate} error={workspaceError || signOutError} />
+      ) : active?.key === 'employees' && workspace?.employees ? (
+        <EmployeesScreen request={readDetails} disabled={actionsDisabled} />
       ) : <FlatList<RecordItem>
         ref={list}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 20 }]}
