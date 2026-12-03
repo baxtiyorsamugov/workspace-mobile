@@ -1,6 +1,7 @@
 import { aiModules, type AiModule } from './aiModules';
 import { request } from './api';
 import { readMessenger, type Messenger } from './messenger';
+import { readNotifications, type WorkspaceNotification } from './notifications';
 import { readPayments, type Payment } from './payments';
 import { readTasks, type Task, type TaskViewer } from './tasks';
 
@@ -15,6 +16,7 @@ export type Workspace = {
   payments: Payment[] | null;
   messenger: Messenger | null;
   aiModules: readonly AiModule[];
+  notifications: readonly WorkspaceNotification[];
   paymentHistory?: PaymentHistoryContext;
 };
 
@@ -77,6 +79,7 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       payments,
       messenger: canView('messenger') ? readMessenger(data, people) : null,
       aiModules: aiModules.filter(({ key }) => canView(key)),
+      notifications: readNotifications(data.notifications),
       paymentHistory: payments ? paymentHistory(data, people) : undefined,
     };
   });

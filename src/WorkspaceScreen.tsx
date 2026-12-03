@@ -1,18 +1,21 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Image, Linking, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AiModulesPanel from './AiModulesPanel';
 import { ApiError } from './api';
 import type { Profile } from './auth';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
+import NotificationCenter, { NotificationBanner } from './NotificationCenter';
+import { needsAction, type WorkspaceNotification } from './notifications';
 import { loadPaymentArchive, type Payment, type PaymentArchive, type PaymentArchivePage } from './payments';
 import { PaymentProgress, TaskProgress, taskStatusLabels } from './ProgressSections';
 import type { Task } from './tasks';
 import { colors } from './theme';
 import type { AuthorizedRequest, PaymentHistoryContext, Workspace } from './workspace';
+import type { WorkspaceSnapshot } from './workspaceEvents';
 
 type Props = {
   origin: string;
@@ -28,6 +31,9 @@ type Props = {
   onSignOut: () => void;
   onChatUpdate: (id: string, patch: ChatUpdate) => void;
   onTaskUpdate: (task: Task) => void;
+  liveUpdate?: WorkspaceSnapshot;
+  onNotificationRead: (item: WorkspaceNotification) => Promise<void>;
+  onNotificationsReadAll: () => Promise<void>;
 };
 
 type RecordsSection = 'tasks' | 'payments';
@@ -107,11 +113,16 @@ function Status({ label }: { label: string }) {
 }
 
 export default function WorkspaceScreen({
-  origin, profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError, onRefresh, onSignOut, onChatUpdate, onTaskUpdate,
+  origin, profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError,
+  onRefresh, onSignOut, onChatUpdate, onTaskUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
 }: Props) {
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<RecordItem>>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [banner, setBanner] = useState<WorkspaceNotification | null>(null);
+  const seenNotices = useRef<Set<string> | null>(null);
+  const [chatTarget, setChatTarget] = useState<{ id: string | null }>();
   const [activeKey, setActiveKey] = useState<Section>('tasks');
   const [query, setQuery] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('active');
@@ -136,6 +147,75 @@ export default function WorkspaceScreen({
   }) : records;
   const actionsDisabled = signingOut || loading || readingDetails;
   const initials = profile.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  const notifications = workspace?.notifications;
+  const unread = notifications?.filter(item => !item.readAt).length ?? 0;
+
+  useEffect(() => {
+    if (!notifications) return;
+    if (!seenNotices.current) {
+      seenNotices.current = new Set(notifications.map(item => item.id));
+      return;
+    }
+    const seen = seenNotices.current;
+    const next = notifications.find(item => !seen.has(item.id) && !item.readAt &&
+      (needsAction(item) || item.priority === 'urgent' || item.priority === 'attention') &&
+      !(item.section === 'messenger' && active?.key === 'messenger'));
+    for (const item of notifications) seen.add(item.id);
+    if (next && !notificationsOpen && !menuOpen) setBanner(next);
+    else setBanner(current => current && notifications.some(item => item.id === current.id && !item.readAt) ? current : null);
+  }, [notifications, notificationsOpen, menuOpen, active?.key]);
+
+  useEffect(() => {
+    if (!banner) return;
+    const timer = setTimeout(() => setBanner(null), 8000);
+    return () => clearTimeout(timer);
+  }, [banner]);
+
+  function showNotifications() {
+    setBanner(null);
+    setNotificationsOpen(true);
+  }
+
+  function notificationTarget(item: WorkspaceNotification) {
+    const id = item.entityId;
+    if (item.section === 'tasks' && workspace?.tasks) {
+      return { kind: 'tasks', id: id && workspace.tasks.some(task => task.id === id) ? id : null } as const;
+    }
+    if (item.section === 'payment_requests' && workspace?.payments) {
+      return { kind: 'payments', id: id && workspace.payments.some(payment => payment.id === id) ? id : null } as const;
+    }
+    if (item.section === 'messenger' && workspace?.messenger) {
+      return { kind: 'messenger', id: id && workspace.messenger.chats.some(chat => chat.id === id) ? id : null } as const;
+    }
+    const ai = workspace?.aiModules.find(module => module.key === item.section);
+    if (ai) return { kind: 'ai', id: ai.key } as const;
+  }
+
+  function notificationAction(item: WorkspaceNotification) {
+    const target = notificationTarget(item);
+    if (target?.kind === 'ai') return 'Открыть модуль';
+    if (target?.kind === 'tasks') return target.id ? 'Открыть задачу' : 'К задачам';
+    if (target?.kind === 'payments') return target.id ? 'Открыть заявку' : 'К заявкам';
+    if (target?.kind === 'messenger') return target.id ? 'Открыть чат' : 'К чатам';
+  }
+
+  async function openNotification(item: WorkspaceNotification) {
+    await onNotificationRead(item);
+    const target = notificationTarget(item);
+    if (!target) return;
+    if (target.kind === 'ai') {
+      await Linking.openURL(`${origin}/?mobileModule=${target.id}`);
+    } else {
+      changeSection(target.kind);
+      if (target.kind === 'messenger') setChatTarget({ id: target.id });
+      if (target.kind === 'tasks' && target.id) setSelection({ section: 'tasks', id: target.id });
+      if (target.kind === 'payments') {
+        setPaymentMode('active');
+        if (target.id) setSelection({ section: 'payments', id: target.id });
+      }
+    }
+    setNotificationsOpen(false);
+  }
 
   async function readArchive(mode: PaymentArchive, offset: number) {
     if (archivePending.current) return;
@@ -200,15 +280,25 @@ export default function WorkspaceScreen({
             style={[styles.iconButton, actionsDisabled && styles.disabled]}>
             <SymbolView name="arrow.clockwise" size={20} tintColor={colors.navy} />
           </Pressable>
+          <Pressable accessibilityRole="button"
+            accessibilityLabel={unread ? 'Уведомления, непрочитанных: ' + unread : 'Уведомления'}
+            onPress={showNotifications} style={styles.iconButton}>
+            <SymbolView name={unread ? 'bell.fill' : 'bell'} size={21} tintColor={colors.navy} />
+            {unread > 0 && <Text accessible={false} style={styles.notificationBadge}>{unread > 99 ? '99+' : unread}</Text>}
+          </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={profile.name + ', меню профиля'}
             onPress={() => setMenuOpen(true)} style={styles.iconButton}>
             <Text style={styles.avatar}>{initials || '•'}</Text>
           </Pressable>
         </View>
       </View>
+      {banner && !notificationsOpen && !menuOpen && (
+        <NotificationBanner item={banner} onOpen={showNotifications} onDismiss={() => setBanner(null)} />
+      )}
       {active?.key === 'messenger' && workspace?.messenger ? (
         <MessengerScreen messenger={workspace.messenger} disabled={actionsDisabled} refreshing={loading}
-          request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError} />
+          request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError}
+          liveUpdate={liveUpdate} target={chatTarget} covered={notificationsOpen || menuOpen} />
       ) : <FlatList<RecordItem>
         ref={list}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 20 }]}
@@ -377,6 +467,12 @@ export default function WorkspaceScreen({
           </LinearGradient>
         </View>
       </Modal>
+      {notificationsOpen && (
+        <NotificationCenter items={notifications ?? []} refreshing={loading} disabled={actionsDisabled}
+          onClose={() => setNotificationsOpen(false)} onRefresh={onRefresh}
+          actionLabel={notificationAction} onRead={onNotificationRead} onReadAll={onNotificationsReadAll}
+          onOpen={openNotification} />
+      )}
     </View>
   );
 }
@@ -389,6 +485,10 @@ const styles = StyleSheet.create({
   },
   toolbarActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  notificationBadge: {
+    position: 'absolute', top: 0, right: 0, minWidth: 18, paddingHorizontal: 4, paddingVertical: 2, borderRadius: 9,
+    color: colors.surface, backgroundColor: colors.link, fontSize: 11, fontWeight: '700', textAlign: 'center',
+  },
   content: { flexGrow: 1, paddingHorizontal: 10, paddingTop: 4 },
   header: { gap: 8, marginBottom: 8 },
   heading: { backgroundColor: '#FCFDFD', borderRadius: 16, padding: 12, gap: 6 },

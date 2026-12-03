@@ -4,11 +4,13 @@ import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleShee
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from './api';
 import {
-  loadMessages, markChatRead, messageLengthLimit, sendMessage,
+  loadMessages, markChatRead, mergeRecentMessages, messageLengthLimit, sendMessage,
   type Chat, type ChatUpdate, type Message, type MessagePage, type Messenger,
 } from './messenger';
 import { colors } from './theme';
 import type { AuthorizedRequest } from './workspace';
+import type { WorkspaceSnapshot } from './workspaceEvents';
+import type { WorkspaceUpdate } from './workspaceSocket';
 
 type Props = {
   messenger: Messenger;
@@ -18,6 +20,9 @@ type Props = {
   refresh: () => void;
   onChatUpdate: (id: string, patch: ChatUpdate) => void;
   error: string;
+  liveUpdate?: WorkspaceSnapshot;
+  target?: { id: string | null };
+  covered: boolean;
 };
 
 function MessageBubble({ message, author }: { message: Message; author?: string }) {
@@ -38,7 +43,7 @@ function MessageBubble({ message, author }: { message: Message; author?: string 
   );
 }
 
-type ConversationProps = Pick<Props, 'disabled' | 'request' | 'onChatUpdate'> & {
+type ConversationProps = Pick<Props, 'disabled' | 'request' | 'onChatUpdate' | 'liveUpdate' | 'covered'> & {
   chat: Chat;
   people: Messenger['people'];
   draft: string;
@@ -46,13 +51,15 @@ type ConversationProps = Pick<Props, 'disabled' | 'request' | 'onChatUpdate'> & 
   close: () => void;
 };
 
-function Conversation({ chat, people, draft, setDraft, close, disabled, request, onChatUpdate }: ConversationProps) {
+function Conversation({ chat, people, draft, setDraft, close, disabled, request, onChatUpdate, liveUpdate, covered }: ConversationProps) {
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<Message>>(null);
+  const atLatest = useRef(true);
   const mounted = useRef(false);
   const pending = useRef(false);
   const [timeline, setTimeline] = useState<MessagePage | null>(null);
-  const [busy, setBusy] = useState<'latest' | 'older' | 'send' | null>('latest');
+  const [busy, setBusy] = useState<'latest' | 'older' | 'send' | 'live' | null>('latest');
+  const appliedUpdate = useRef(liveUpdate);
   const [historyError, setHistoryError] = useState('');
   const [sendError, setSendError] = useState('');
   const [accessLost, setAccessLost] = useState(false);
@@ -60,16 +67,16 @@ function Conversation({ chat, people, draft, setDraft, close, disabled, request,
   const body = draft.trim();
   const tooLong = body.length > messageLengthLimit && [...body].length > messageLengthLimit;
 
-  async function read(before?: string) {
+  async function read(before?: string, live?: WorkspaceUpdate) {
     if (pending.current) return;
     pending.current = true;
-    setBusy(before ? 'older' : 'latest');
-    setHistoryError('');
+    setBusy(live ? 'live' : before ? 'older' : 'latest');
+    if (!live) setHistoryError('');
     try {
       const page = await request(async (origin, token) => {
         const result = await loadMessages(origin, token, chat.id, before);
-        if (!before && mounted.current && chat.isMember &&
-          (chat.unread > 0 || result.messages.some(message => !message.own))) {
+        if (!before && !covered && mounted.current && chat.isMember && (!live || atLatest.current) &&
+          (chat.unread > 0 || (!live && result.messages.some(message => !message.own)))) {
           try {
             await markChatRead(origin, token, chat.id);
             if (mounted.current) onChatUpdate(chat.id, { unread: 0 });
@@ -81,6 +88,7 @@ function Conversation({ chat, people, draft, setDraft, close, disabled, request,
       });
       if (!mounted.current) return;
       setAccessLost(false);
+      setHistoryError('');
       if (before) {
         setTimeline(current => {
           if (!current) return page;
@@ -88,6 +96,8 @@ function Conversation({ chat, people, draft, setDraft, close, disabled, request,
           const additions = page.messages.filter(message => !known.has(message.id));
           return { messages: [...additions, ...current.messages], hasOlder: page.hasOlder && additions.length > 0 };
         });
+      } else if (live) {
+        setTimeline(current => live === 'reset' ? page : mergeRecentMessages(current, page));
       } else {
         setTimeline(page);
         setConfirmHistoryBeforeResend(false);
@@ -103,9 +113,11 @@ function Conversation({ chat, people, draft, setDraft, close, disabled, request,
         setTimeline(null);
         setAccessLost(true);
       }
-      setHistoryError(denied ? 'Чат больше недоступен.' : before
-        ? 'Не удалось загрузить ранние сообщения. Попробуйте ещё раз или обновите переписку.'
-        : 'Не удалось загрузить переписку. Попробуйте ещё раз.');
+      if (!live || denied) {
+        setHistoryError(denied ? 'Чат больше недоступен.' : before
+          ? 'Не удалось загрузить ранние сообщения. Попробуйте ещё раз или обновите переписку.'
+          : 'Не удалось загрузить переписку. Попробуйте ещё раз.');
+      }
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(null);
@@ -118,6 +130,14 @@ function Conversation({ chat, people, draft, setDraft, close, disabled, request,
     readOnOpen();
     return () => { mounted.current = false; };
   }, []);
+
+  const readLive = useEffectEvent((kind: WorkspaceUpdate) => { void read(undefined, kind); });
+  useEffect(() => {
+    if (!liveUpdate || liveUpdate === appliedUpdate.current || busy || disabled || covered) return;
+    const kind = liveUpdate.reset !== (appliedUpdate.current?.reset ?? 0) ? 'reset' : 'latest';
+    appliedUpdate.current = liveUpdate;
+    readLive(kind);
+  }, [liveUpdate, busy, disabled, covered]);
 
   async function submit() {
     if (!timeline || !body || tooLong || !chat.canSend || accessLost || disabled ||
@@ -179,6 +199,15 @@ function Conversation({ chat, people, draft, setDraft, close, disabled, request,
       <FlatList
         ref={list}
         inverted
+        maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 36 }}
+        scrollEventThrottle={100}
+        onScroll={({ nativeEvent }) => {
+          const wasLatest = atLatest.current;
+          atLatest.current = Math.abs(nativeEvent.contentOffset.y) <= 36;
+          if (!wasLatest && atLatest.current && !covered && !disabled && !busy && chat.unread > 0) {
+            void read(undefined, 'latest');
+          }
+        }}
         data={[...messages].reverse()}
         keyExtractor={message => message.id}
         renderItem={({ item }) => <MessageBubble message={item} author={people.get(item.authorId)} />}
@@ -214,9 +243,16 @@ function Conversation({ chat, people, draft, setDraft, close, disabled, request,
   );
 }
 
-export default function MessengerScreen({ messenger, disabled, refreshing, request, refresh, onChatUpdate, error }: Props) {
+export default function MessengerScreen({
+  messenger, disabled, refreshing, request, refresh, onChatUpdate, error, liveUpdate, target, covered,
+}: Props) {
   const insets = useSafeAreaInsets();
-  const [chatId, setChatId] = useState<string | null>(null);
+  const [chatId, setChatId] = useState<string | null>(target?.id ?? null);
+  const [appliedTarget, setAppliedTarget] = useState(target);
+  if (target !== appliedTarget) {
+    setAppliedTarget(target);
+    if (target) setChatId(target.id);
+  }
   const [query, setQuery] = useState('');
   const [showArchive, setShowArchive] = useState(false);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -232,6 +268,7 @@ export default function MessengerScreen({ messenger, disabled, refreshing, reque
 
   if (chat) {
     return <Conversation key={chat.id} chat={chat} people={people} request={request} disabled={disabled}
+      liveUpdate={liveUpdate} covered={covered}
       close={() => setChatId(null)} onChatUpdate={onChatUpdate} draft={drafts.get(chat.id) ?? ''}
       setDraft={value => setDrafts(previous => {
         const next = new Map(previous);
