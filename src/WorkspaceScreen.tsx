@@ -5,10 +5,12 @@ import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, Statu
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AiModulesPanel from './AiModulesPanel';
 import { ApiError } from './api';
+import { CreationButton } from './CreationFields';
 import type { Profile } from './auth';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
 import { loadPaymentArchive, type Payment, type PaymentArchive, type PaymentArchivePage } from './payments';
+import PaymentCreateForm from './PaymentCreateForm';
 import PaymentReview from './PaymentReview';
 import { PaymentProgress, TaskProgress, taskStatusLabels } from './ProgressSections';
 import type { Task } from './tasks';
@@ -95,6 +97,13 @@ function PaymentDetails({ payment, context, review }: { payment: Payment; contex
         <Text style={styles.description}>{payment.purpose || 'Не указано.'}</Text>
       </View>
       {review}
+      {!!payment.attachments?.length && <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.recordTitle}>Прикреплённые файлы</Text>
+        {payment.attachments.map(file => <View key={file.id}>
+          <Text style={styles.fieldLabel}>{file.documentRole === 'additional' ? 'Дополнительный' : 'Основной'}</Text>
+          <Text style={styles.description}>{file.fileName}</Text>
+        </View>)}
+      </View>}
       <PaymentProgress payment={payment} context={context} />
     </View>
   );
@@ -118,6 +127,8 @@ export default function WorkspaceScreen({
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeKey, setActiveKey] = useState<Section>('tasks');
   const [query, setQuery] = useState('');
+  const [creatingPayment, setCreatingPayment] = useState(false);
+  const [submittedPaymentId, setSubmittedPaymentId] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('active');
   const [archive, setArchive] = useState<PaymentArchivePage | null>(null);
   const [archiveError, setArchiveError] = useState<{ offset: number; message: string } | null>(null);
@@ -212,6 +223,17 @@ export default function WorkspaceScreen({
           </Pressable>
         </View>
       </View>
+      {creatingPayment && workspace?.paymentCreator && <PaymentCreateForm
+        creator={workspace.paymentCreator} request={readDetails} disabled={actionsDisabled}
+        onClose={() => setCreatingPayment(false)} onSubmitted={payment => {
+          setCreatingPayment(false);
+          setSubmittedPaymentId(payment.id);
+          setPaymentMode('active');
+          setQuery('');
+          onPaymentUpdate(payment);
+          list.current?.scrollToOffset({ offset: 0, animated: false });
+          setSelection({ section: 'payments', id: payment.id, summary: payment });
+        }} />}
       {active?.key === 'messenger' && workspace?.messenger ? (
         <MessengerScreen messenger={workspace.messenger} disabled={actionsDisabled} refreshing={loading}
           request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError} />
@@ -242,6 +264,9 @@ export default function WorkspaceScreen({
               </Text>
               {!selected && !!active && <View style={styles.sectionUnderline} />}
             </View>
+            {selected?.id === submittedPaymentId && (
+              <Text accessibilityLiveRegion="polite" style={styles.link}>Заявка отправлена на согласование.</Text>
+            )}
             {!!workspaceError && <Text accessibilityRole="alert" style={styles.error}>{workspaceError}</Text>}
             {loading && !workspace && <ActivityIndicator accessibilityLabel="Загрузка рабочего пространства" color={colors.navy} />}
             {workspace && !active && <Text style={styles.secondary}>У вашей учётной записи нет доступа к этим разделам.</Text>}
@@ -250,6 +275,9 @@ export default function WorkspaceScreen({
             )}
             {!selected && recordsSection && (
               <>
+                {recordsSection === 'payments' && !archiveMode && workspace?.paymentCreator && (
+                  <CreationButton title="Новая заявка" primary disabled={actionsDisabled} onPress={() => setCreatingPayment(true)} />
+                )}
                 {recordsSection === 'payments' && (
                   <View style={styles.modeControl}>
                     {paymentModes.map(({ key, title }) => (

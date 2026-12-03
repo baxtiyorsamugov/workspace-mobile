@@ -111,7 +111,9 @@ export default function App() {
       if (!current?.payments) return current;
       const payments = ['approved', 'rejected', 'cancelled'].includes(payment.status ?? '')
         ? current.payments.filter(item => item.id !== payment.id)
-        : current.payments.map(item => item.id === payment.id ? payment : item);
+        : current.payments.some(item => item.id === payment.id)
+          ? current.payments.map(item => item.id === payment.id ? payment : item)
+          : [payment, ...current.payments];
       return { ...current, payments };
     });
   }
