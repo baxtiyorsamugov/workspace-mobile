@@ -8,6 +8,7 @@ import { readNotifications, type WorkspaceNotification } from './notifications';
 import { readPayments, type Payment } from './payments';
 import type { ProjectAccess } from './projects';
 import { readTasks, type Task, type TaskViewer } from './tasks';
+import { workspaceSections, type WorkspaceSection } from './workspaceSections';
 
 export type PaymentHistoryContext = {
   people: ReadonlyMap<string, string>;
@@ -26,6 +27,7 @@ export type Workspace = {
   feed: Feed | null;
   aiModules: readonly AiModule[];
   employees?: true;
+  additionalSections: readonly WorkspaceSection[];
   notifications: readonly WorkspaceNotification[];
   paymentHistory?: PaymentHistoryContext;
   projectAccess?: ProjectAccess;
@@ -108,6 +110,7 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       } : null,
       aiModules: aiModules.filter(({ key }) => canView(key)),
       employees: canView('employees') ? true : undefined,
+      additionalSections: workspaceSections.filter(section => section.key === 'settings' || canView(section.key)),
       notifications: readNotifications(data.notifications),
       projectAccess: canView('project_hub') ? {
         viewerId: typeof user?.id === 'string' ? user.id : '',

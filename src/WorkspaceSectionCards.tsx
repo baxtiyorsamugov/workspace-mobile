@@ -1,14 +1,15 @@
-import { SymbolView } from 'expo-symbols';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { AiModule } from './aiModules';
 import { colors } from './theme';
 
-type Props = { modules: readonly AiModule[]; disabled: boolean; onOpen: (module: AiModule) => void };
+type SectionCard = { key: string; title: string; description: string; icon: SFSymbol };
 
-export default function AiModulesPanel({ modules, disabled, onOpen }: Props) {
+export default function WorkspaceSectionCards<T extends SectionCard>({ sections, disabled, onOpen }: {
+  sections: readonly T[]; disabled: boolean; onOpen: (section: T) => void;
+}) {
   return (
     <View style={styles.panel}>
-      {modules.map((module) => (
+      {sections.map((module) => (
         <Pressable key={module.key} accessibilityRole="button" accessibilityLabel={module.title}
           accessibilityHint={module.description} accessibilityState={{ disabled }}
           disabled={disabled} onPress={() => onOpen(module)}

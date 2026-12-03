@@ -5,7 +5,10 @@
     "version": "0.1.0",
     "platforms": ["ios"],
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Workspace использует микрофон для голосового ввода в Ассистенте."
+      }
     }
   }
 }

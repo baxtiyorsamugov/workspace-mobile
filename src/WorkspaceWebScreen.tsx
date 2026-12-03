@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useEffectEvent, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import type { AiModule } from './aiModules';
@@ -8,6 +8,7 @@ import { ApiError, request } from './api';
 import { downloadScript, useEmbeddedDownloads } from './embeddedDownloads';
 import { colors } from './theme';
 import type { AuthorizedRequest } from './workspace';
+import type { WorkspaceSection } from './workspaceSections';
 
 type ModuleLaunch = { origin: string; source: { uri: string; method: 'POST'; headers: { Authorization: string } } };
 
@@ -15,11 +16,23 @@ function urlOrigin(value: string) {
   try { return new URL(value).origin; } catch { return null; }
 }
 
-export default function AiModuleScreen({ module, request: authorize, onClose }: {
-  module: AiModule; request: AuthorizedRequest; onClose: () => void;
+function externalServiceLink(section: string, value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.port || url.username || url.password) return false;
+    if (section === 'zoom_meetings' || section === 'calendar') {
+      return url.hostname === 'zoom.us' || url.hostname.endsWith('.zoom.us');
+    }
+    return section === 'mail' && url.hostname === 'accounts.google.com' && url.pathname === '/o/oauth2/v2/auth';
+  } catch { return false; }
+}
+
+export default function WorkspaceWebScreen({ section, backLabel, request: authorize, onClose, onSignOut }: {
+  section: AiModule | WorkspaceSection; backLabel: string; request: AuthorizedRequest; onClose: () => void; onSignOut: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [attempt, setAttempt] = useState(0);
+  const [popupUrl, setPopupUrl] = useState<string>();
   const [launch, setLaunch] = useState<ModuleLaunch | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -28,7 +41,7 @@ export default function AiModuleScreen({ module, request: authorize, onClose }: 
   const prepare = useEffectEvent(() => authorize<ModuleLaunch>(async (origin, token) => {
     await request(origin, '/auth/me', { headers: { Authorization: 'Bearer ' + token } }, async () => undefined);
     return { origin, source: {
-      uri: origin + '/api/v1/auth/web/mobile/' + module.key, method: 'POST',
+      uri: origin + '/api/v1/auth/web/mobile/' + section.key, method: 'POST',
       headers: { Authorization: 'Bearer ' + token },
     } };
   }));
@@ -36,24 +49,31 @@ export default function AiModuleScreen({ module, request: authorize, onClose }: 
   useEffect(() => {
     let current = true;
     setLaunch(null);
+    setPopupUrl(undefined);
     setError('');
     setNotice('');
     prepare().then(value => { if (current) setLaunch(value); }, failure => {
       if (!current) return;
       setError(failure instanceof ApiError && failure.status === 401
         ? 'Сеанс Workspace завершён. Войдите в приложение снова.'
-        : 'Не удалось открыть модуль. Проверьте подключение и попробуйте ещё раз.');
+        : 'Не удалось открыть раздел. Проверьте подключение и попробуйте ещё раз.');
     });
     return () => { current = false; };
   }, [attempt]);
 
+  function openExternal(url: string) {
+    if (!externalServiceLink(section.key, url)) return false;
+    void Linking.openURL(url).catch(() => setNotice('Не удалось открыть ссылку.'));
+    return true;
+  }
+
   return <Modal animationType="slide" onRequestClose={onClose}>
     <View accessibilityViewIsModal style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="К ИИ-модулям" onPress={onClose} style={styles.back}>
+        <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onClose} style={styles.back}>
           <SymbolView name="chevron.left" size={18} tintColor={colors.link} />
         </Pressable>
-        <Text accessibilityRole="header" style={styles.title}>{module.title}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{section.title}</Text>
       </View>
       {!!(notice || downloads.error) && !error && <Text accessibilityRole="alert" style={styles.notice}>{notice || downloads.error}</Text>}
       {error ? <View style={styles.status}>
@@ -61,28 +81,45 @@ export default function AiModuleScreen({ module, request: authorize, onClose }: 
         <Pressable accessibilityRole="button" onPress={() => setAttempt(value => value + 1)} style={styles.retry}>
           <Text style={styles.retryText}>Повторить</Text>
         </Pressable>
-      </View> : launch ? <WebView key={attempt} source={launch.source}
+      </View> : launch ? <WebView key={attempt} source={popupUrl ? { uri: popupUrl } : launch.source}
         originWhitelist={['*']} incognito sharedCookiesEnabled={false} cacheEnabled={false}
-        allowsLinkPreview={false} javaScriptCanOpenWindowsAutomatically={false}
+        allowsLinkPreview={false} allowsInlineMediaPlayback javaScriptCanOpenWindowsAutomatically={false}
         allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
         injectedJavaScriptBeforeContentLoaded={downloadScript} injectedJavaScriptBeforeContentLoadedForMainFrameOnly
         onMessage={({ nativeEvent }) => {
-          if (urlOrigin(nativeEvent.url) === launch.origin) void downloads.receive(nativeEvent.data);
+          if (urlOrigin(nativeEvent.url) !== launch.origin) return;
+          if (section.key === 'settings' && nativeEvent.data === 'workspace:sign-out') {
+            const currentSection = new URL(nativeEvent.url).searchParams.get('mobileModule');
+            if (currentSection === 'settings') onSignOut();
+            return;
+          }
+          void downloads.receive(nativeEvent.data);
         }}
         onShouldStartLoadWithRequest={navigation => {
           if (navigation.url === 'about:blank' || urlOrigin(navigation.url) === launch.origin) return true;
-          if (navigation.isTopFrame) setNotice('Ссылка ведёт за пределы Workspace.');
+          if (navigation.isTopFrame &&
+              !(navigation.navigationType === 'click' && openExternal(navigation.url))) {
+            setNotice('Ссылка ведёт за пределы Workspace.');
+          }
           return false;
+        }}
+        onOpenWindow={({ nativeEvent }) => {
+          if (urlOrigin(nativeEvent.targetUrl) === launch.origin) {
+            setPopupUrl(nativeEvent.targetUrl);
+          } else if (!openExternal(nativeEvent.targetUrl)) {
+            setNotice('Ссылка ведёт за пределы Workspace.');
+          }
         }}
         onHttpError={({ nativeEvent }) => {
           if (nativeEvent.url !== launch.source.uri) return;
-          setError(nativeEvent.statusCode === 404 ? 'Обновите сервер Workspace, чтобы открыть ИИ-модуль в приложении.'
-            : nativeEvent.statusCode === 403 ? 'Модуль недоступен для вашей учётной записи.'
-            : 'Не удалось открыть модуль. Повторите попытку.');
+          setError(nativeEvent.statusCode === 404 || nativeEvent.statusCode === 422
+            ? 'Для открытия раздела требуется обновлённый сервер Workspace.'
+            : nativeEvent.statusCode === 403 ? 'Раздел недоступен для вашей учётной записи.'
+            : 'Не удалось открыть раздел. Повторите попытку.');
         }}
-        onError={() => setError('Не удалось загрузить модуль. Проверьте соединение.')}
-        onContentProcessDidTerminate={() => setError('Модуль был закрыт системой. Откройте его снова.')}
-        startInLoadingState renderLoading={() => <View style={styles.status}><ActivityIndicator accessibilityLabel="Загрузка модуля" color={colors.link} /></View>}
+        onError={() => setError('Не удалось загрузить раздел. Проверьте соединение.')}
+        onContentProcessDidTerminate={() => setError('Раздел был закрыт системой. Откройте его снова.')}
+        startInLoadingState renderLoading={() => <View style={styles.status}><ActivityIndicator accessibilityLabel="Загрузка раздела" color={colors.link} /></View>}
       /> : <View style={styles.status}><ActivityIndicator accessibilityLabel="Подключение к Workspace" color={colors.link} /></View>}
     </View>
   </Modal>;

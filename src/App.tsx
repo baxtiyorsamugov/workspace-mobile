@@ -75,7 +75,7 @@ export default function App() {
       setWorkspaceError('');
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {
-        setWorkspace({ tasks: null, payments: null, messenger: null, feed: null, aiModules: [], notifications: [] });
+        setWorkspace({ tasks: null, payments: null, messenger: null, feed: null, aiModules: [], additionalSections: [], notifications: [] });
       } else if (!live && (!(error instanceof ApiError) || error.status !== 401)) {
         setWorkspaceError('Не удалось загрузить рабочее пространство. Проверьте соединение и обновите данные.');
       }

@@ -3,9 +3,11 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import AiModulesPanel from './AiModulesPanel';
-import AiModuleScreen from './AiModuleScreen';
+import WorkspaceSectionCards from './WorkspaceSectionCards';
 import type { AiModule } from './aiModules';
+import WorkspaceWebScreen from './WorkspaceWebScreen';
+import WorkspaceSectionsPanel from './WorkspaceSectionsPanel';
+import type { WorkspaceSection } from './workspaceSections';
 import { ApiError } from './api';
 import { CreationButton } from './CreationFields';
 import type { Profile } from './auth';
@@ -69,6 +71,7 @@ const sections = [
   { key: 'grants', title: 'Гранты', icon: 'trophy' },
   { key: 'feed', title: 'Лента', icon: 'newspaper' },
   { key: 'aiModules', title: 'ИИ-модули', icon: 'sparkles' },
+  { key: 'additionalSections', title: 'Ещё разделы', icon: 'square.grid.2x2' },
 ] as const;
 
 const priorityLabels: Readonly<Record<string, string>> = {
@@ -145,7 +148,7 @@ export default function WorkspaceScreen({
   const list = useRef<FlatList<RecordItem>>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [selectedAiKey, setSelectedAiKey] = useState<AiModule['key']>();
+  const [selectedWebKey, setSelectedWebKey] = useState<AiModule['key'] | WorkspaceSection['key']>();
   const [banner, setBanner] = useState<WorkspaceNotification | null>(null);
   const seenNotices = useRef<Set<string> | null>(null);
   const [chatTarget, setChatTarget] = useState<{ id: string | null }>();
@@ -162,8 +165,8 @@ export default function WorkspaceScreen({
   const [selection, setSelection] = useState<
     { section: 'tasks'; id: string } | { section: 'payments'; id: string; summary?: Payment } | null
   >(null);
-  const available = sections.filter(({ key }) => key === 'aiModules'
-    ? Boolean(workspace?.aiModules.length) : workspace?.[key] != null);
+  const available = sections.filter(({ key }) => key === 'aiModules' || key === 'additionalSections'
+    ? Boolean(workspace?.[key].length) : workspace?.[key] != null);
   const active = available.find(({ key }) => key === activeKey) ?? available[0];
   const recordsSection = active?.key === 'tasks' || active?.key === 'payments' ? active.key : undefined;
   const archiveMode = recordsSection === 'payments' && paymentMode !== 'active' ? paymentMode : null;
@@ -179,7 +182,8 @@ export default function WorkspaceScreen({
   const actionsDisabled = signingOut || loading || readingDetails;
   const initials = profile.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const notifications = workspace?.notifications;
-  const activeAiModule = workspace?.aiModules.find(module => module.key === selectedAiKey);
+  const activeAiModule = workspace?.aiModules.find(module => module.key === selectedWebKey);
+  const activeWebSection = activeAiModule ?? workspace?.additionalSections.find(section => section.key === selectedWebKey);
   const unread = notifications?.filter(item => !item.readAt).length ?? 0;
 
   useEffect(() => {
@@ -221,11 +225,14 @@ export default function WorkspaceScreen({
     }
     const ai = workspace?.aiModules.find(module => module.key === item.section);
     if (ai) return { kind: 'ai', id: ai.key } as const;
+    const other = workspace?.additionalSections.find(section => section.key === item.section);
+    if (other) return { kind: 'additional', id: other.key } as const;
   }
 
   function notificationAction(item: WorkspaceNotification) {
     const target = notificationTarget(item);
     if (target?.kind === 'ai') return 'Открыть модуль';
+    if (target?.kind === 'additional') return 'Открыть раздел';
     if (target?.kind === 'tasks') return target.id ? 'Открыть задачу' : 'К задачам';
     if (target?.kind === 'payments') return target.id ? 'Открыть заявку' : 'К заявкам';
     if (target?.kind === 'messenger') return target.id ? 'Открыть чат' : 'К чатам';
@@ -235,9 +242,9 @@ export default function WorkspaceScreen({
     await onNotificationRead(item);
     const target = notificationTarget(item);
     if (!target) return;
-    if (target.kind === 'ai') {
-      changeSection('aiModules');
-      setSelectedAiKey(target.id);
+    if (target.kind === 'ai' || target.kind === 'additional') {
+      changeSection(target.kind === 'ai' ? 'aiModules' : 'additionalSections');
+      setSelectedWebKey(target.id);
     } else {
       changeSection(target.kind);
       if (target.kind === 'messenger') setChatTarget({ id: target.id });
@@ -397,7 +404,11 @@ export default function WorkspaceScreen({
             {loading && !workspace && <ActivityIndicator accessibilityLabel="Загрузка рабочего пространства" color={colors.navy} />}
             {workspace && !active && <Text style={styles.secondary}>У вашей учётной записи нет доступа к этим разделам.</Text>}
             {active?.key === 'aiModules' && workspace && (
-              <AiModulesPanel modules={workspace.aiModules} disabled={actionsDisabled} onOpen={module => setSelectedAiKey(module.key)} />
+              <WorkspaceSectionCards sections={workspace.aiModules} disabled={actionsDisabled} onOpen={module => setSelectedWebKey(module.key)} />
+            )}
+            {active?.key === 'additionalSections' && workspace && (
+              <WorkspaceSectionsPanel sections={workspace.additionalSections} disabled={actionsDisabled}
+                onOpen={section => setSelectedWebKey(section.key)} />
             )}
             {!selected && recordsSection && (
               <>
@@ -548,8 +559,9 @@ export default function WorkspaceScreen({
           actionLabel={notificationAction} onRead={onNotificationRead} onReadAll={onNotificationsReadAll}
           onOpen={openNotification} />
       )}
-      {activeAiModule && <AiModuleScreen key={activeAiModule.key} module={activeAiModule}
-        request={readDetails} onClose={() => setSelectedAiKey(undefined)} />}
+      {activeWebSection && <WorkspaceWebScreen key={activeWebSection.key} section={activeWebSection}
+        backLabel={activeAiModule ? 'К ИИ-модулям' : 'К разделам Workspace'}
+        request={readDetails} onClose={() => setSelectedWebKey(undefined)} onSignOut={onSignOut} />}
     </View>
   );
 }
