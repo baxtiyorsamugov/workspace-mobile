@@ -58,12 +58,12 @@ const paymentModes: ReadonlyArray<{ key: PaymentMode; title: string }> = [
 type RecordItem = Task | Payment;
 
 const sections = [
-  { key: 'teamOverview', title: '\u041e\u0431\u0437\u043e\u0440 \u043a\u043e\u043c\u0430\u043d\u0434\u044b', icon: 'person.2' },
+  { key: 'teamOverview', title: 'Обзор команды', icon: 'person.2' },
   { key: 'tasks', title: 'Задачи', icon: 'checklist' },
-  { key: 'projectAccess', title: '\u041f\u0440\u043e\u0435\u043a\u0442\u044b', icon: 'folder' },
+  { key: 'projectAccess', title: 'Проекты', icon: 'folder' },
   { key: 'payments', title: 'Заявки на оплату', icon: 'creditcard' },
   { key: 'messenger', title: 'Мессенджер', icon: 'bubble.left.and.bubble.right' },
-  { key: 'grants', title: '\u0413\u0440\u0430\u043d\u0442\u044b', icon: 'trophy' },
+  { key: 'grants', title: 'Гранты', icon: 'trophy' },
   { key: 'feed', title: 'Лента', icon: 'newspaper' },
   { key: 'aiModules', title: 'ИИ-модули', icon: 'sparkles' },
 ] as const;
@@ -156,7 +156,7 @@ export default function WorkspaceScreen({
   const [archiveLoading, setArchiveLoading] = useState(false);
   const archivePending = useRef(false);
   const [selection, setSelection] = useState<
-    { section: 'tasks'; id: string } | { section: 'payments'; id: string; summary: Payment } | null
+    { section: 'tasks'; id: string } | { section: 'payments'; id: string; summary?: Payment } | null
   >(null);
   const available = sections.filter(({ key }) => key === 'aiModules'
     ? Boolean(workspace?.aiModules.length) : workspace?.[key] != null);
