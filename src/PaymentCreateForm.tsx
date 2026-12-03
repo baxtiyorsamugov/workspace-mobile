@@ -1,7 +1,8 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { closeUnsavedForm, EdgeBackModal } from './EdgeBack';
 import { ApiError } from './api';
 import { CreationButton, creationStyles as styles, Field, FileChoices, PersonChoices, useDraftFiles } from './CreationFields';
 import { loadPaymentTargets, parsePaymentDeadline, paymentCategories, paymentCurrencies, submitNewPayment,
@@ -197,7 +198,21 @@ export default function PaymentCreateForm({ creator, request, disabled, onSubmit
     }
   }
 
-  return <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
+  function edit() {
+    setConfirmation(null);
+    setError('');
+  }
+
+  function swipeBack() {
+    if (pending.current || primary.choosing || additional.choosing) return;
+    if (uncertain) close();
+    else if (confirmation) edit();
+    else closeUnsavedForm(Boolean(title || amountText || purpose || category || comment || deadlineText ||
+      sourceAccount || destinationAccount || project || eventId || files.length ||
+      currency !== 'UZS' || priority !== 'normal' || responsible !== creator.viewerId), onClose);
+  }
+
+  return <EdgeBackModal animationType="slide" presentationStyle="pageSheet" onRequestClose={close} onSwipeBack={swipeBack}>
     <ScrollView key={confirmation ? 'confirm' : 'form'} style={styles.surface}
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 16 }]}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
@@ -223,7 +238,7 @@ export default function PaymentCreateForm({ creator, request, disabled, onSubmit
           disabled={stop || (!uncertain && !valid)} busy={busy === 'send'} onPress={() => void submit()} />
         {uncertain && <CreationButton title="Проверить, создана ли заявка" disabled={stop} busy={busy === 'check'} onPress={() => void check()} />}
         {uncertain ? <CreationButton title="Закрыть форму" disabled={stop} onPress={close} />
-          : <CreationButton title="Вернуться к форме" disabled={stop} onPress={() => { setConfirmation(null); setError(''); }} />}
+          : <CreationButton title="Вернуться к форме" disabled={stop} onPress={edit} />}
       </> : <>
         <Text accessibilityRole="header" style={styles.title}>Новая заявка на оплату</Text>
         <View style={styles.card}>
@@ -289,7 +304,7 @@ export default function PaymentCreateForm({ creator, request, disabled, onSubmit
         <CreationButton title="Закрыть форму" disabled={stop} onPress={close} />
       </>}
     </ScrollView>
-  </Modal>;
+  </EdgeBackModal>;
 }
 
 const local = StyleSheet.create({ options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } });

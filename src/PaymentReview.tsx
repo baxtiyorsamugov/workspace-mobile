@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import { closeUnsavedForm, EdgeBackModal } from './EdgeBack';
 import { ApiError } from './api';
 import { loadPaymentDetail, paymentDecisions, submitPaymentDecision, type Payment, type PaymentDecision } from './payments';
 import { colors } from './theme';
@@ -145,8 +146,9 @@ export default function PaymentReview({ summary, canApprove, busy, request, onUp
       {!denied && children(payment, review)}
       {denied && !decision && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       {decision && config && (
-        <Modal visible presentationStyle="pageSheet" animationType="slide"
-          onRequestClose={() => { if (!saving) setDecision(null); }}>
+        <EdgeBackModal visible presentationStyle="pageSheet" animationType="slide"
+          onRequestClose={() => { if (!saving) setDecision(null); }}
+          onSwipeBack={() => { if (!pending.current && !saving) closeUnsavedForm(Boolean(comment), () => setDecision(null)); }}>
           <KeyboardAvoidingView behavior="padding" style={styles.sheet}>
             <ScrollView accessibilityViewIsModal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
               <Text accessibilityRole="header" style={styles.title}>{config.label}</Text>
@@ -168,7 +170,7 @@ export default function PaymentReview({ summary, canApprove, busy, request, onUp
               <Action title="Закрыть форму" disabled={saving} onPress={() => setDecision(null)} />
             </ScrollView>
           </KeyboardAvoidingView>
-        </Modal>
+        </EdgeBackModal>
       )}
     </View>
   );

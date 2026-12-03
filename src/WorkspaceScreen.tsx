@@ -1,8 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { EdgeBackModal, WorkspaceBack } from './EdgeBack';
 import WorkspaceSectionCards from './WorkspaceSectionCards';
 import type { AiModule } from './aiModules';
 import WorkspaceWebScreen from './WorkspaceWebScreen';
@@ -153,6 +154,7 @@ export default function WorkspaceScreen({
   const seenNotices = useRef<Set<string> | null>(null);
   const [chatTarget, setChatTarget] = useState<{ id: string | null }>();
   const [activeKey, setActiveKey] = useState<Section>('tasks');
+  const previousSections = useRef<Section[]>([]);
   const [openedFromTeam, setOpenedFromTeam] = useState(false);
   const [query, setQuery] = useState('');
   const [creatingPayment, setCreatingPayment] = useState(false);
@@ -298,7 +300,10 @@ export default function WorkspaceScreen({
     else onRefresh();
   }
 
-  function changeSection(key: Section) {
+  function changeSection(key: Section, remember = true) {
+    if (remember && active && active.key !== key) {
+      previousSections.current = [...previousSections.current.slice(-19), active.key];
+    }
     list.current?.scrollToOffset({ offset: 0, animated: false });
     setSelection(null);
     setOpenedFromTeam(false);
@@ -307,8 +312,36 @@ export default function WorkspaceScreen({
     setMenuOpen(false);
   }
 
+  function closeRecord() {
+    if (openedFromTeam && available.some(section => section.key === 'teamOverview')) {
+      if (previousSections.current.at(-1) === 'teamOverview') previousSections.current.pop();
+      changeSection('teamOverview', false);
+    } else {
+      setSelection(null);
+    }
+  }
+
+  function goBack() {
+    if (actionsDisabled) return;
+    if (selected) {
+      closeRecord();
+      return;
+    }
+    if (archiveMode) {
+      changePaymentMode('active');
+      return;
+    }
+    while (previousSections.current.length) {
+      const previous = previousSections.current.pop();
+      if (previous && previous !== active?.key && available.some(section => section.key === previous)) {
+        changeSection(previous, false);
+        return;
+      }
+    }
+  }
+
   return (
-    <View style={styles.screen}>
+    <WorkspaceBack style={styles.screen} onBack={goBack}>
       <StatusBar barStyle="dark-content" />
       <View style={[styles.toolbar, { paddingTop: insets.top + 6 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Открыть меню"
@@ -386,7 +419,7 @@ export default function WorkspaceScreen({
             <View style={selected ? styles.heading : styles.sectionHeading}>
               {selected && (
                 <Pressable accessibilityRole="button" accessibilityLabel={openedFromTeam ? 'К обзору команды' : 'amount' in selected ? 'К заявкам' : 'К задачам'}
-                  onPress={() => openedFromTeam ? changeSection('teamOverview') : setSelection(null)} style={styles.backAction}>
+                  onPress={closeRecord} style={styles.backAction}>
                   <SymbolView name="chevron.left" size={14} tintColor={colors.link} />
                   <Text style={styles.link}>{openedFromTeam ? 'К обзору команды' : 'amount' in selected ? 'К заявкам' : 'К задачам'}</Text>
                 </Pressable>
@@ -513,7 +546,7 @@ export default function WorkspaceScreen({
           </Pressable>
         ) : undefined}
       />}
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+      <EdgeBackModal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={[styles.overlay, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}>
           <Pressable accessible={false} onPress={() => setMenuOpen(false)} style={StyleSheet.absoluteFill} />
           <LinearGradient accessibilityViewIsModal colors={['#24485E', '#214F60', '#126B72']}
@@ -552,7 +585,7 @@ export default function WorkspaceScreen({
             </Pressable>
           </LinearGradient>
         </View>
-      </Modal>
+      </EdgeBackModal>
       {notificationsOpen && (
         <NotificationCenter items={notifications ?? []} refreshing={loading} disabled={actionsDisabled}
           onClose={() => setNotificationsOpen(false)} onRefresh={onRefresh}
@@ -562,7 +595,7 @@ export default function WorkspaceScreen({
       {activeWebSection && <WorkspaceWebScreen key={activeWebSection.key} section={activeWebSection}
         backLabel={activeAiModule ? 'К ИИ-модулям' : 'К разделам Workspace'}
         request={readDetails} onClose={() => setSelectedWebKey(undefined)} onSignOut={onSignOut} />}
-    </View>
+    </WorkspaceBack>
   );
 }
 

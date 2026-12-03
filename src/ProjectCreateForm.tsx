@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { closeUnsavedForm, EdgeBackModal } from './EdgeBack';
 import { ApiError } from './api';
 import { CreationButton, creationStyles as styles, Field, FileChoices, PersonChoices, useDraftFiles } from './CreationFields';
 import { loadProjectDraft, loadProjectDrafts, publishProjectDraft, startProjectDraft, uploadProjectDocument,
@@ -193,7 +194,16 @@ export default function ProjectCreateForm({ access, request, disabled, onClose, 
 
   const locked = stop || uncertain !== null;
   const mayClose = busy === null && !selection.choosing;
-  return <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (mayClose) onClose(); }}>
+  const close = () => { if (mayClose) onClose(); };
+
+  function swipeBack() {
+    if (!mayClose || pending.current) return;
+    closeUnsavedForm(Boolean(title || code || description || start || end || responsible.length ||
+      selection.files.length || budgetText !== '0' || currency !== 'UZS' ||
+      accessStatus !== 'closed' || manager !== access.viewerId), close);
+  }
+
+  return <EdgeBackModal animationType="slide" presentationStyle="pageSheet" onRequestClose={close} onSwipeBack={swipeBack}>
     <ScrollView style={styles.surface} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 16 }]}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
       <Text accessibilityRole="header" style={styles.title}>Новый проект</Text>
@@ -256,5 +266,5 @@ export default function ProjectCreateForm({ access, request, disabled, onClose, 
           busy={busy === 'save'} onPress={() => void send()} />}
       <CreationButton title="Закрыть" disabled={!mayClose} onPress={onClose} />
     </ScrollView>
-  </Modal>;
+  </EdgeBackModal>;
 }

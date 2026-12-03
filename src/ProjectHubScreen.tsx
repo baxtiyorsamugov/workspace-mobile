@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { closeUnsavedForm, useSectionBack } from './EdgeBack';
 import { ApiError } from './api';
 import { CreationButton } from './CreationFields';
 import ProjectCreateForm from './ProjectCreateForm';
@@ -135,6 +136,15 @@ export default function ProjectHubScreen({ access, request, disabled, workspaceE
     else if (streamId) setStreamId('');
     else setProjectId('');
   }
+
+  useSectionBack(Boolean(projectId), () => {
+    if (busy === 'save') return;
+    if (choice) closeUnsavedForm(Boolean(reason), () => {
+      setChoice(null);
+      setReason('');
+    });
+    else closeUnsavedForm(Boolean(itemId && comment), back);
+  });
 
   const heading = (title: string, previous?: string) => <View style={styles.header}>
     {!!previous && <Pressable accessibilityRole="button" accessibilityLabel={previous}

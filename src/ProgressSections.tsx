@@ -1,8 +1,9 @@
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useEffectEvent, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import { closeUnsavedForm, EdgeBackModal } from './EdgeBack';
 import { ApiError } from './api';
 import type { Payment } from './payments';
 import {
@@ -270,8 +271,9 @@ export function TaskProgress({ task, viewer, request, busy, onUpdate }: {
         onPress={() => void save({ kind: 'accept' })} />}
       {access.return && <ProgressButton label="Вернуть на доработку" disabled={actionsDisabled}
         onPress={() => setReturnOpen(true)} />}
-      <Modal visible={returnOpen && access.return} animationType="slide" presentationStyle="pageSheet"
-        onRequestClose={() => { if (!saving.current) setReturnOpen(false); }}>
+      <EdgeBackModal visible={returnOpen && access.return} animationType="slide" presentationStyle="pageSheet"
+        onRequestClose={() => { if (!saving.current) setReturnOpen(false); }}
+        onSwipeBack={() => { if (!saving.current) closeUnsavedForm(Boolean(reasonDraft.trim()), () => setReturnOpen(false)); }}>
         <KeyboardAvoidingView behavior="padding" style={styles.returnSheet}>
           <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false}
             contentContainerStyle={styles.returnContent} accessibilityViewIsModal>
@@ -303,7 +305,7 @@ export function TaskProgress({ task, viewer, request, busy, onUpdate }: {
               onPress={() => setReturnOpen(false)} />
           </ScrollView>
         </KeyboardAvoidingView>
-      </Modal>
+      </EdgeBackModal>
       <Pressable accessibilityRole="button" accessibilityLabel="Маршрут и история"
         accessibilityState={{ expanded: open, disabled: !open && busy }} disabled={!open && busy}
         onPress={() => {

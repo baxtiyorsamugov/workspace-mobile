@@ -1,7 +1,8 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Alert, Modal, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { closeUnsavedForm, EdgeBackModal } from './EdgeBack';
 import { ApiError } from './api';
 import { CreationButton, creationStyles as styles, Field, FileChoices, PersonChoices, useDraftFiles,
   type CreationPerson } from './CreationFields';
@@ -112,7 +113,14 @@ export default function GrantCreateForm({ people, request, disabled, onCreated, 
   }
 
   const name = (value: string | null | undefined) => people.find(person => person.id === value)?.name ?? 'Сотрудник';
-  return <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
+  function swipeBack() {
+    if (pending.current || selection.choosing) return;
+    if (retry) close();
+    else closeUnsavedForm(Boolean(title || description || deadline || assignee || coAssignees.length ||
+      checklist || selection.files.length), onClose);
+  }
+
+  return <EdgeBackModal animationType="slide" presentationStyle="pageSheet" onRequestClose={close} onSwipeBack={swipeBack}>
     <ScrollView style={styles.surface} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 16 }]}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
       <Text accessibilityRole="header" style={styles.title}>Новый грант</Text>
@@ -155,5 +163,5 @@ export default function GrantCreateForm({ people, request, disabled, onCreated, 
         busy={busy === 'check'} onPress={() => void check()} />}
       <CreationButton title="Закрыть" disabled={busy !== null || selection.choosing} onPress={close} />
     </ScrollView>
-  </Modal>;
+  </EdgeBackModal>;
 }

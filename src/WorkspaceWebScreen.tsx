@@ -1,8 +1,9 @@
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useEffectEvent, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+import { EdgeBackModal } from './EdgeBack';
 import type { AiModule } from './aiModules';
 import { ApiError, request } from './api';
 import { downloadScript, useEmbeddedDownloads } from './embeddedDownloads';
@@ -67,7 +68,7 @@ export default function WorkspaceWebScreen({ section, backLabel, request: author
     return true;
   }
 
-  return <Modal animationType="slide" onRequestClose={onClose}>
+  return <EdgeBackModal animationType="slide" onRequestClose={onClose}>
     <View accessibilityViewIsModal style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onClose} style={styles.back}>
@@ -122,7 +123,7 @@ export default function WorkspaceWebScreen({ section, backLabel, request: author
         startInLoadingState renderLoading={() => <View style={styles.status}><ActivityIndicator accessibilityLabel="Загрузка раздела" color={colors.link} /></View>}
       /> : <View style={styles.status}><ActivityIndicator accessibilityLabel="Подключение к Workspace" color={colors.link} /></View>}
     </View>
-  </Modal>;
+  </EdgeBackModal>;
 }
 
 const styles = StyleSheet.create({
