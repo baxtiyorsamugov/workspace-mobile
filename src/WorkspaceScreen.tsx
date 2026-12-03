@@ -1,18 +1,26 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Image, Linking, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AiModulesPanel from './AiModulesPanel';
 import { ApiError } from './api';
+import { CreationButton } from './CreationFields';
 import type { Profile } from './auth';
+import type { FeedPost } from './feed';
+import FeedScreen from './FeedScreen';
+import GrantsScreen from './GrantsScreen';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
 import NotificationCenter, { NotificationBanner } from './NotificationCenter';
 import { needsAction, type WorkspaceNotification } from './notifications';
 import { loadPaymentArchive, type Payment, type PaymentArchive, type PaymentArchivePage } from './payments';
+import PaymentCreateForm from './PaymentCreateForm';
+import PaymentReview from './PaymentReview';
 import { PaymentProgress, TaskProgress, taskStatusLabels } from './ProgressSections';
+import ProjectHubScreen from './ProjectHubScreen';
 import type { Task } from './tasks';
+import TeamOverviewScreen from './TeamOverviewScreen';
 import { colors } from './theme';
 import type { AuthorizedRequest, PaymentHistoryContext, Workspace } from './workspace';
 import type { WorkspaceSnapshot } from './workspaceEvents';
@@ -31,13 +39,15 @@ type Props = {
   onSignOut: () => void;
   onChatUpdate: (id: string, patch: ChatUpdate) => void;
   onTaskUpdate: (task: Task) => void;
+  onFeedUpdate: (post: FeedPost) => void;
   liveUpdate?: WorkspaceSnapshot;
   onNotificationRead: (item: WorkspaceNotification) => Promise<void>;
   onNotificationsReadAll: () => Promise<void>;
+  onPaymentUpdate: (payment: Payment) => void;
 };
 
 type RecordsSection = 'tasks' | 'payments';
-type Section = RecordsSection | 'aiModules' | 'messenger';
+type Section = typeof sections[number]['key'];
 type PaymentMode = 'active' | PaymentArchive;
 
 const paymentModes: ReadonlyArray<{ key: PaymentMode; title: string }> = [
@@ -48,9 +58,13 @@ const paymentModes: ReadonlyArray<{ key: PaymentMode; title: string }> = [
 type RecordItem = Task | Payment;
 
 const sections = [
+  { key: 'teamOverview', title: 'Обзор команды', icon: 'person.2' },
   { key: 'tasks', title: 'Задачи', icon: 'checklist' },
+  { key: 'projectAccess', title: 'Проекты', icon: 'folder' },
   { key: 'payments', title: 'Заявки на оплату', icon: 'creditcard' },
   { key: 'messenger', title: 'Мессенджер', icon: 'bubble.left.and.bubble.right' },
+  { key: 'grants', title: 'Гранты', icon: 'trophy' },
+  { key: 'feed', title: 'Лента', icon: 'newspaper' },
   { key: 'aiModules', title: 'ИИ-модули', icon: 'sparkles' },
 ] as const;
 
@@ -85,7 +99,7 @@ function TaskDetails({ task }: { task: Task }) {
   );
 }
 
-function PaymentDetails({ payment, context }: { payment: Payment; context?: PaymentHistoryContext }) {
+function PaymentDetails({ payment, context, review }: { payment: Payment; context?: PaymentHistoryContext; review: ReactNode }) {
   return (
     <View style={styles.detailStack}>
       <View style={styles.paymentOverview}>
@@ -93,12 +107,20 @@ function PaymentDetails({ payment, context }: { payment: Payment; context?: Paym
         <Text style={styles.detailAmount}>{paymentAmount(payment)}</Text>
         <Status label={payment.statusLabel} />
       </View>
-      <PaymentProgress payment={payment} context={context} />
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.recordTitle}>Информация по заявке</Text>
         <Text style={styles.fieldLabel}>Назначение</Text>
         <Text style={styles.description}>{payment.purpose || 'Не указано.'}</Text>
       </View>
+      {review}
+      {!!payment.attachments?.length && <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.recordTitle}>Прикреплённые файлы</Text>
+        {payment.attachments.map(file => <View key={file.id}>
+          <Text style={styles.fieldLabel}>{file.documentRole === 'additional' ? 'Дополнительный' : 'Основной'}</Text>
+          <Text style={styles.description}>{file.fileName}</Text>
+        </View>)}
+      </View>}
+      <PaymentProgress payment={payment} context={context} />
     </View>
   );
 }
@@ -114,7 +136,7 @@ function Status({ label }: { label: string }) {
 
 export default function WorkspaceScreen({
   origin, profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError,
-  onRefresh, onSignOut, onChatUpdate, onTaskUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
+  onRefresh, onSignOut, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
 }: Props) {
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<RecordItem>>(null);
@@ -124,13 +146,18 @@ export default function WorkspaceScreen({
   const seenNotices = useRef<Set<string> | null>(null);
   const [chatTarget, setChatTarget] = useState<{ id: string | null }>();
   const [activeKey, setActiveKey] = useState<Section>('tasks');
+  const [openedFromTeam, setOpenedFromTeam] = useState(false);
   const [query, setQuery] = useState('');
+  const [creatingPayment, setCreatingPayment] = useState(false);
+  const [submittedPaymentId, setSubmittedPaymentId] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('active');
   const [archive, setArchive] = useState<PaymentArchivePage | null>(null);
   const [archiveError, setArchiveError] = useState<{ offset: number; message: string } | null>(null);
   const [archiveLoading, setArchiveLoading] = useState(false);
   const archivePending = useRef(false);
-  const [selection, setSelection] = useState<{ section: RecordsSection; id: string } | null>(null);
+  const [selection, setSelection] = useState<
+    { section: 'tasks'; id: string } | { section: 'payments'; id: string; summary?: Payment } | null
+  >(null);
   const available = sections.filter(({ key }) => key === 'aiModules'
     ? Boolean(workspace?.aiModules.length) : workspace?.[key] != null);
   const active = available.find(({ key }) => key === activeKey) ?? available[0];
@@ -138,7 +165,7 @@ export default function WorkspaceScreen({
   const archiveMode = recordsSection === 'payments' && paymentMode !== 'active' ? paymentMode : null;
   const records: readonly RecordItem[] = archiveMode ? archive?.items ?? [] : recordsSection ? workspace?.[recordsSection] ?? [] : [];
   const selected = selection && selection.section === recordsSection
-    ? records.find(({ id }) => id === selection.id)
+    ? records.find(({ id }) => id === selection.id) ?? (selection.section === 'payments' ? selection.summary : undefined)
     : undefined;
   const search = query.trim().toLocaleLowerCase();
   const visibleRecords = search ? records.filter(item => {
@@ -261,6 +288,7 @@ export default function WorkspaceScreen({
   function changeSection(key: Section) {
     list.current?.scrollToOffset({ offset: 0, animated: false });
     setSelection(null);
+    setOpenedFromTeam(false);
     if (active?.key !== key) setQuery('');
     setActiveKey(key);
     setMenuOpen(false);
@@ -295,10 +323,38 @@ export default function WorkspaceScreen({
       {banner && !notificationsOpen && !menuOpen && (
         <NotificationBanner item={banner} onOpen={showNotifications} onDismiss={() => setBanner(null)} />
       )}
-      {active?.key === 'messenger' && workspace?.messenger ? (
+      {creatingPayment && workspace?.paymentCreator && <PaymentCreateForm
+        creator={workspace.paymentCreator} request={readDetails} disabled={actionsDisabled}
+        onClose={() => setCreatingPayment(false)} onSubmitted={payment => {
+          setCreatingPayment(false);
+          setSubmittedPaymentId(payment.id);
+          setPaymentMode('active');
+          setQuery('');
+          onPaymentUpdate(payment);
+          list.current?.scrollToOffset({ offset: 0, animated: false });
+          setSelection({ section: 'payments', id: payment.id, summary: payment });
+        }} />}
+      {active?.key === 'teamOverview' && workspace?.teamOverview ? (
+        <TeamOverviewScreen identity={workspace.teamOverview} tasks={workspace.tasks}
+          request={readDetails} disabled={actionsDisabled} workspaceError={workspaceError || signOutError}
+          onOpenTask={id => {
+            changeSection('tasks');
+            setOpenedFromTeam(true);
+            setSelection({ section: 'tasks', id });
+          }} />
+      ) : active?.key === 'projectAccess' && workspace?.projectAccess ? (
+        <ProjectHubScreen access={workspace.projectAccess} disabled={actionsDisabled}
+          request={readDetails} workspaceError={workspaceError || signOutError} />
+      ) : active?.key === 'messenger' && workspace?.messenger ? (
         <MessengerScreen messenger={workspace.messenger} disabled={actionsDisabled} refreshing={loading}
           request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError}
           liveUpdate={liveUpdate} target={chatTarget} covered={notificationsOpen || menuOpen} />
+      ) : active?.key === 'grants' && workspace?.grants ? (
+        <GrantsScreen people={workspace.grants.people} creators={workspace.grants.creators} disabled={actionsDisabled}
+          request={readDetails} workspaceError={workspaceError || signOutError} />
+      ) : active?.key === 'feed' && workspace?.feed ? (
+        <FeedScreen feed={workspace.feed} disabled={actionsDisabled} refreshing={loading}
+          request={readDetails} refresh={onRefresh} onUpdate={onFeedUpdate} error={workspaceError || signOutError} />
       ) : <FlatList<RecordItem>
         ref={list}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 20 }]}
@@ -314,10 +370,10 @@ export default function WorkspaceScreen({
             {!menuOpen && !!signOutError && <Text accessibilityRole="alert" style={styles.error}>{signOutError}</Text>}
             <View style={selected ? styles.heading : styles.sectionHeading}>
               {selected && (
-                <Pressable accessibilityRole="button" accessibilityLabel={'amount' in selected ? 'К заявкам' : 'К задачам'}
-                  onPress={() => setSelection(null)} style={styles.backAction}>
+                <Pressable accessibilityRole="button" accessibilityLabel={openedFromTeam ? 'К обзору команды' : 'amount' in selected ? 'К заявкам' : 'К задачам'}
+                  onPress={() => openedFromTeam ? changeSection('teamOverview') : setSelection(null)} style={styles.backAction}>
                   <SymbolView name="chevron.left" size={14} tintColor={colors.link} />
-                  <Text style={styles.link}>{'amount' in selected ? 'К заявкам' : 'К задачам'}</Text>
+                  <Text style={styles.link}>{openedFromTeam ? 'К обзору команды' : 'amount' in selected ? 'К заявкам' : 'К задачам'}</Text>
                 </Pressable>
               )}
               {selected && 'amount' in selected && <Text style={styles.secondary}>{selected.number}</Text>}
@@ -326,6 +382,9 @@ export default function WorkspaceScreen({
               </Text>
               {!selected && !!active && <View style={styles.sectionUnderline} />}
             </View>
+            {selected?.id === submittedPaymentId && (
+              <Text accessibilityLiveRegion="polite" style={styles.link}>Заявка отправлена на согласование.</Text>
+            )}
             {!!workspaceError && <Text accessibilityRole="alert" style={styles.error}>{workspaceError}</Text>}
             {loading && !workspace && <ActivityIndicator accessibilityLabel="Загрузка рабочего пространства" color={colors.navy} />}
             {workspace && !active && <Text style={styles.secondary}>У вашей учётной записи нет доступа к этим разделам.</Text>}
@@ -334,6 +393,9 @@ export default function WorkspaceScreen({
             )}
             {!selected && recordsSection && (
               <>
+                {recordsSection === 'payments' && !archiveMode && workspace?.paymentCreator && (
+                  <CreationButton title="Новая заявка" primary disabled={actionsDisabled} onPress={() => setCreatingPayment(true)} />
+                )}
                 {recordsSection === 'payments' && (
                   <View style={styles.modeControl}>
                     {paymentModes.map(({ key, title }) => (
@@ -380,7 +442,10 @@ export default function WorkspaceScreen({
               </Text>
             )}
             {selected && ('amount' in selected ? (
-              <PaymentDetails key={selected.id} payment={selected} context={workspace?.paymentHistory} />
+              <PaymentReview key={selected.id} summary={selected} canApprove={workspace?.canApprovePayments === true}
+                busy={actionsDisabled} request={readDetails} onUpdate={onPaymentUpdate}>
+                {(payment, review) => <PaymentDetails payment={payment} context={workspace?.paymentHistory} review={review} />}
+              </PaymentReview>
             ) : (
               <>
                 <TaskDetails task={selected} />
@@ -395,7 +460,9 @@ export default function WorkspaceScreen({
           return (
             <Pressable accessibilityRole="button" onPress={() => {
               list.current?.scrollToOffset({ offset: 0, animated: false });
-              setSelection({ section: recordsSection, id: item.id });
+              setSelection('amount' in item
+                ? { section: 'payments', id: item.id, summary: item }
+                : { section: 'tasks', id: item.id });
             }} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
               {'amount' in item ? (
                 <>

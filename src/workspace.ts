@@ -1,8 +1,12 @@
 import { aiModules, type AiModule } from './aiModules';
 import { request } from './api';
+import { readCreationPeople, type CreationPerson } from './CreationFields';
+import { paymentEvents, type PaymentCreator } from './paymentCreation';
+import { readFeedPosts, type Feed } from './feed';
 import { readMessenger, type Messenger } from './messenger';
 import { readNotifications, type WorkspaceNotification } from './notifications';
 import { readPayments, type Payment } from './payments';
+import type { ProjectAccess } from './projects';
 import { readTasks, type Task, type TaskViewer } from './tasks';
 
 export type PaymentHistoryContext = {
@@ -13,18 +17,24 @@ export type PaymentHistoryContext = {
 export type Workspace = {
   tasks: Task[] | null;
   taskViewer?: TaskViewer;
+  grants?: { people: ReadonlyMap<string, string>; creators: readonly CreationPerson[] | null };
   payments: Payment[] | null;
+  canApprovePayments?: boolean;
+  paymentCreator?: PaymentCreator;
   messenger: Messenger | null;
+  teamOverview?: { userId: string };
+  feed: Feed | null;
   aiModules: readonly AiModule[];
   notifications: readonly WorkspaceNotification[];
   paymentHistory?: PaymentHistoryContext;
+  projectAccess?: ProjectAccess;
 };
 
 export type AuthorizedRequest = <T>(load: (origin: string, token: string) => Promise<T>) => Promise<T>;
 
 type ModuleAccess = {
   moduleKey?: string;
-  permissions?: { view?: boolean };
+  permissions?: { view?: boolean; approve?: boolean; edit?: boolean; create?: boolean };
 };
 
 type Labelled = { id: string; label: string };
@@ -67,9 +77,11 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       entry?.moduleKey === key && entry.permissions?.view === true);
     const payments = canView('payment_requests') ? readPayments(data.requests) : null;
     const people = workspacePeople(data.people);
+    const feed = moduleAccess.find(entry => entry?.moduleKey === 'feed')?.permissions;
     const user = data.currentUser;
 
     return {
+      teamOverview: canView('team_overview') && typeof user?.id === 'string' ? { userId: user.id } : undefined,
       tasks: canView('tasks') ? readTasks(data.tasks) : null,
       taskViewer: typeof user?.id === 'string' && user.id ? {
         id: user.id,
@@ -77,9 +89,34 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
         jobTitle: typeof user.jobTitle === 'string' ? user.jobTitle : user.jobTitle === null ? '' : undefined,
       } : undefined,
       payments,
+      canApprovePayments: payments !== null && moduleAccess.some(entry =>
+        entry?.moduleKey === 'payment_requests' && entry.permissions?.approve === true),
+      paymentCreator: payments !== null && data.canCreatePaymentRequests === true &&
+        moduleAccess.some(entry => entry?.moduleKey === 'payment_requests' && entry.permissions?.create === true)
+        && typeof user?.id === 'string' ? {
+          viewerId: user.id, people: readCreationPeople(data.people), events: paymentEvents(data.calendarEvents),
+        } : undefined,
       messenger: canView('messenger') ? readMessenger(data, people) : null,
+      grants: canView('grants') ? {
+        people,
+        creators: moduleAccess.some(entry => entry?.moduleKey === 'grants' && entry.permissions?.create === true)
+          ? readCreationPeople(data.people) : null,
+      } : undefined,
+      feed: feed?.view === true ? {
+        posts: readFeedPosts(data.feedPosts), people, canCreate: feed.create === true, canInteract: feed.edit === true,
+      } : null,
       aiModules: aiModules.filter(({ key }) => canView(key)),
       notifications: readNotifications(data.notifications),
+      projectAccess: canView('project_hub') ? {
+        viewerId: typeof user?.id === 'string' ? user.id : '',
+        people,
+        canEdit: moduleAccess.some(entry => entry?.moduleKey === 'project_hub' && entry.permissions?.edit === true),
+        canCreate: ['manager', 'admin', 'superadmin'].includes(user?.role) &&
+          moduleAccess.some(entry => entry?.moduleKey === 'project_hub' && entry.permissions?.create === true),
+        canAssignManager: ['admin', 'superadmin'].includes(user?.role),
+        activePeople: readCreationPeople(data.people),
+        canPublish: moduleAccess.some(entry => entry?.moduleKey === 'calendar' && entry.permissions?.create === true),
+      } : undefined,
       paymentHistory: payments ? paymentHistory(data, people) : undefined,
     };
   });

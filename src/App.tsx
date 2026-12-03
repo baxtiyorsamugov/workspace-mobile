@@ -7,8 +7,10 @@ import {
 } from 'react-native';
 import { ApiError, apiOrigin } from './api';
 import { refreshSession, type Session, signIn, signOut } from './auth';
+import type { FeedPost } from './feed';
 import type { ChatUpdate } from './messenger';
 import { markAllNotificationsRead, markNotificationRead, type WorkspaceNotification } from './notifications';
+import type { Payment } from './payments';
 import type { Task } from './tasks';
 import { loadWorkspace, type AuthorizedRequest, type Workspace } from './workspace';
 import { useWorkspaceEvents, type WorkspaceSnapshot } from './workspaceEvents';
@@ -73,7 +75,7 @@ export default function App() {
       setWorkspaceError('');
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {
-        setWorkspace({ tasks: null, payments: null, messenger: null, aiModules: [], notifications: [] });
+        setWorkspace({ tasks: null, payments: null, messenger: null, feed: null, aiModules: [], notifications: [] });
       } else if (!live && (!(error instanceof ApiError) || error.status !== 401)) {
         setWorkspaceError('Не удалось загрузить рабочее пространство. Проверьте соединение и обновите данные.');
       }
@@ -146,6 +148,33 @@ export default function App() {
     setWorkspace(current => current && {
       ...current, notifications: current.notifications.map(item =>
         ids.has(item.id) && !item.readAt ? { ...item, readAt } : item),
+    });
+  }
+
+  function updatePayment(payment: Payment) {
+    setWorkspace(current => {
+      if (!current?.payments) return current;
+      const payments = ['approved', 'rejected', 'cancelled'].includes(payment.status ?? '')
+        ? current.payments.filter(item => item.id !== payment.id)
+        : current.payments.some(item => item.id === payment.id)
+          ? current.payments.map(item => item.id === payment.id ? payment : item)
+          : [payment, ...current.payments];
+      return { ...current, payments };
+    });
+  }
+
+  function updateFeedPost(post: FeedPost) {
+    setWorkspace(current => {
+      if (!current?.feed) return current;
+      const { posts } = current.feed;
+      const index = posts.findIndex(item => item.id === post.id);
+      const updated = [...posts];
+      if (index >= 0) updated[index] = post;
+      else {
+        const insertAt = posts.findIndex(item => !item.isPinned);
+        updated.splice(insertAt < 0 ? posts.length : insertAt, 0, post);
+      }
+      return { ...current, feed: { ...current.feed, posts: updated } };
     });
   }
 
@@ -235,7 +264,8 @@ export default function App() {
         readingDetails={readingDetails} readDetails={readDetails}
         signingOut={action === 'signing-out'} workspaceError={workspaceError} signOutError={message}
         onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask}
-        liveUpdate={liveUpdate} onNotificationRead={readNotification} onNotificationsReadAll={readAllNotifications} />
+        onPaymentUpdate={updatePayment} onFeedUpdate={updateFeedPost} liveUpdate={liveUpdate}
+        onNotificationRead={readNotification} onNotificationsReadAll={readAllNotifications} />
     );
   }
 
