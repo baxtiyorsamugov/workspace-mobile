@@ -33,7 +33,7 @@ function asDraftFile(asset: DocumentPickerAsset, allowedName: (name: string) => 
   return { uri: asset.uri, name: asset.name, mimeType, size };
 }
 
-export function useDraftFiles(limit: number, allowedName: (name: string) => boolean) {
+export function useDraftFiles(limit: number, maxTotalMiB: number, allowedName: (name: string) => boolean) {
   const filesRef = useRef<DraftFile[]>([]);
   const mounted = useRef(false);
   const picking = useRef(false);
@@ -62,8 +62,8 @@ export function useDraftFiles(limit: number, allowedName: (name: string) => bool
       assets = result.assets;
       if (!mounted.current) return;
       const next = [...filesRef.current, ...assets.map(asset => asDraftFile(asset, allowedName))];
-      if (next.length > limit || next.reduce((total, file) => total + file.size, 0) > 100 * MiB) {
-        throw new Error('Можно выбрать до ' + limit + ' файлов суммарно до 100 МБ.');
+      if (next.length > limit || next.reduce((total, file) => total + file.size, 0) > maxTotalMiB * MiB) {
+        throw new Error(`Можно выбрать до ${limit} файлов общим размером до ${maxTotalMiB} МиБ.`);
       }
       filesRef.current = next;
       setFiles(next);

@@ -13,6 +13,8 @@ import type { AuthorizedRequest } from './workspace';
 const amountFormat = new Intl.NumberFormat('ru-RU');
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
 const bytesPerMiB = 1024 * 1024;
+const maxFiles = 20;
+const maxTotalMiB = 80;
 const validFileName = (name: string) => name.length <= 255 && name.trim().length > 0;
 const none: PaymentTargets = { projects: [], workstreams: [], items: [], budgetArticles: [] };
 
@@ -76,13 +78,14 @@ export default function PaymentCreateForm({ creator, request, disabled, onSubmit
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState<NewPayment | null>(null);
   const [uncertain, setUncertain] = useState(false);
-  const primary = useDraftFiles(20, validFileName);
-  const additional = useDraftFiles(20, validFileName);
+  const primary = useDraftFiles(maxFiles, maxTotalMiB, validFileName);
+  const additional = useDraftFiles(maxFiles, maxTotalMiB, validFileName);
   const files: PaymentDraftFile[] = [
     ...primary.files.map(file => ({ ...file, role: 'primary' as const })),
     ...additional.files.map(file => ({ ...file, role: 'additional' as const })),
   ];
-  const totalValid = files.length <= 20 && files.reduce((size, file) => size + file.size, 0) <= 100 * bytesPerMiB;
+  const totalValid = files.length <= maxFiles
+    && files.reduce((size, file) => size + file.size, 0) <= maxTotalMiB * bytesPerMiB;
   const digits = amountText.replace(/\s/g, '');
   const amount = /^\d+$/.test(digits) ? Number(digits) : NaN;
   const deadline = parsePaymentDeadline(deadlineText);
@@ -278,8 +281,10 @@ export default function PaymentCreateForm({ creator, request, disabled, onSubmit
           <Field label="Комментарий" value={comment} onChangeText={setComment} maxLength={20000} multiline editable={!stop} />
         </View>
         <FileChoices heading="Основные документы" hint="Например, счёт или договор. До 25 МБ на файл." selection={primary} disabled={stop} />
-        <FileChoices heading="Дополнительные файлы" hint="До 20 файлов суммарно, общий размер до 100 МБ." selection={additional} disabled={stop} />
-        {!totalValid && <Text accessibilityRole="alert" style={styles.error}>Уберите лишние файлы. Лимит заявки — 20 файлов и 100 МБ.</Text>}
+        <FileChoices heading="Дополнительные файлы" hint={`До ${maxFiles} файлов общим размером до ${maxTotalMiB} МиБ.`} selection={additional} disabled={stop} />
+        {!totalValid && <Text accessibilityRole="alert" style={styles.error}>
+          {`Уберите лишние файлы. Лимит заявки — ${maxFiles} файлов и ${maxTotalMiB} МиБ.`}
+        </Text>}
         <CreationButton primary title="Проверить заявку" disabled={stop || !valid} onPress={review} />
         <CreationButton title="Закрыть форму" disabled={stop} onPress={close} />
       </>}
