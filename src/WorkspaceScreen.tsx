@@ -561,7 +561,7 @@ export default function WorkspaceScreen({
       )}
       {activeWebSection && <WorkspaceWebScreen key={activeWebSection.key} section={activeWebSection}
         backLabel={activeAiModule ? 'К ИИ-модулям' : 'К разделам Workspace'}
-        request={readDetails} onClose={() => setSelectedWebKey(undefined)} />}
+        request={readDetails} onClose={() => setSelectedWebKey(undefined)} onSignOut={onSignOut} />}
     </View>
   );
 }

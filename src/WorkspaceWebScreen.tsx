@@ -27,8 +27,8 @@ function externalServiceLink(section: string, value: string) {
   } catch { return false; }
 }
 
-export default function WorkspaceWebScreen({ section, backLabel, request: authorize, onClose }: {
-  section: AiModule | WorkspaceSection; backLabel: string; request: AuthorizedRequest; onClose: () => void;
+export default function WorkspaceWebScreen({ section, backLabel, request: authorize, onClose, onSignOut }: {
+  section: AiModule | WorkspaceSection; backLabel: string; request: AuthorizedRequest; onClose: () => void; onSignOut: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [attempt, setAttempt] = useState(0);
@@ -49,6 +49,7 @@ export default function WorkspaceWebScreen({ section, backLabel, request: author
   useEffect(() => {
     let current = true;
     setLaunch(null);
+    setPopupUrl(undefined);
     setError('');
     setNotice('');
     prepare().then(value => { if (current) setLaunch(value); }, failure => {
@@ -86,7 +87,13 @@ export default function WorkspaceWebScreen({ section, backLabel, request: author
         allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
         injectedJavaScriptBeforeContentLoaded={downloadScript} injectedJavaScriptBeforeContentLoadedForMainFrameOnly
         onMessage={({ nativeEvent }) => {
-          if (urlOrigin(nativeEvent.url) === launch.origin) void downloads.receive(nativeEvent.data);
+          if (urlOrigin(nativeEvent.url) !== launch.origin) return;
+          if (section.key === 'settings' && nativeEvent.data === 'workspace:sign-out') {
+            const currentSection = new URL(nativeEvent.url).searchParams.get('mobileModule');
+            if (currentSection === 'settings') onSignOut();
+            return;
+          }
+          void downloads.receive(nativeEvent.data);
         }}
         onShouldStartLoadWithRequest={navigation => {
           if (navigation.url === 'about:blank' || urlOrigin(navigation.url) === launch.origin) return true;
