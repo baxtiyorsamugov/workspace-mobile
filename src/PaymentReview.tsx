@@ -82,9 +82,10 @@ export default function PaymentReview({ summary, canApprove, busy, request, onUp
     setMessage('');
     setError('');
     try {
-      const updated = await request((origin, token) => submitPaymentDecision(
+      const saved = await request((origin, token) => submitPaymentDecision(
         origin, token, summary.id, decision.action, decision.nodeKey, comment,
       ));
+      const updated = { ...saved, attachments: detail?.attachments ?? summary.attachments };
       onUpdate(updated);
       if (mounted.current) {
         setDetail(updated);

@@ -17,7 +17,10 @@ export const paymentDecisions = {
 } as const;
 export type PaymentDecision = keyof typeof paymentDecisions;
 
+export type PaymentAttachment = { id: string; fileName: string; documentRole: 'primary' | 'additional' | 'general' };
+
 export type Payment = {
+  attachments?: PaymentAttachment[];
   id: string;
   number: string;
   title: string;
@@ -83,10 +86,23 @@ function readPayment(value: unknown, id: string): Payment {
   return payment;
 }
 
+export function readPaymentDetail(data: unknown, id: string): Payment {
+  const value = data as { request?: unknown; attachments?: unknown } | null;
+  const payment = readPayment(value?.request, id);
+  const attachments = Array.isArray(value?.attachments) ? value.attachments.flatMap((entry: unknown) => {
+    const file = entry as Partial<PaymentAttachment> | null;
+    if (typeof file?.id !== 'string' || typeof file.fileName !== 'string') return [];
+    return [{ id: file.id, fileName: file.fileName,
+      documentRole: file.documentRole === 'primary' || file.documentRole === 'additional'
+        ? file.documentRole : 'general' as const }];
+  }) : undefined;
+  return { ...payment, attachments };
+}
+
 export function loadPaymentDetail(origin: string, token: string, id: string): Promise<Payment> {
   return request(origin, '/approval-requests/' + encodeURIComponent(id), {
     headers: { Authorization: 'Bearer ' + token },
-  }, async response => readPayment((await response.json())?.request, id));
+  }, async response => readPaymentDetail(await response.json(), id));
 }
 
 export function submitPaymentDecision(

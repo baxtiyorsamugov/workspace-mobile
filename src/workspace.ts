@@ -1,5 +1,7 @@
 import { aiModules, type AiModule } from './aiModules';
 import { request } from './api';
+import { readCreationPeople } from './CreationFields';
+import { paymentEvents, type PaymentCreator } from './paymentCreation';
 import { readMessenger, type Messenger } from './messenger';
 import { readPayments, type Payment } from './payments';
 import { readTasks, type Task, type TaskViewer } from './tasks';
@@ -14,6 +16,7 @@ export type Workspace = {
   taskViewer?: TaskViewer;
   payments: Payment[] | null;
   canApprovePayments?: boolean;
+  paymentCreator?: PaymentCreator;
   messenger: Messenger | null;
   aiModules: readonly AiModule[];
   paymentHistory?: PaymentHistoryContext;
@@ -23,7 +26,7 @@ export type AuthorizedRequest = <T>(load: (origin: string, token: string) => Pro
 
 type ModuleAccess = {
   moduleKey?: string;
-  permissions?: { view?: boolean; approve?: boolean };
+  permissions?: { view?: boolean; approve?: boolean; create?: boolean };
 };
 
 type Labelled = { id: string; label: string };
@@ -78,6 +81,11 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       payments,
       canApprovePayments: payments !== null && moduleAccess.some(entry =>
         entry?.moduleKey === 'payment_requests' && entry.permissions?.approve === true),
+      paymentCreator: payments !== null && data.canCreatePaymentRequests === true &&
+        moduleAccess.some(entry => entry?.moduleKey === 'payment_requests' && entry.permissions?.create === true)
+        && typeof user?.id === 'string' ? {
+          viewerId: user.id, people: readCreationPeople(data.people), events: paymentEvents(data.calendarEvents),
+        } : undefined,
       messenger: canView('messenger') ? readMessenger(data, people) : null,
       aiModules: aiModules.filter(({ key }) => canView(key)),
       paymentHistory: payments ? paymentHistory(data, people) : undefined,
