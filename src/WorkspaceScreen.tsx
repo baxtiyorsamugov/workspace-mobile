@@ -212,7 +212,7 @@ export default function WorkspaceScreen({
         <MessengerScreen messenger={workspace.messenger} disabled={actionsDisabled} refreshing={loading}
           request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError} />
       ) : active?.key === 'grants' && workspace?.grants ? (
-        <GrantsScreen people={workspace.grants} disabled={actionsDisabled}
+        <GrantsScreen people={workspace.grants.people} creators={workspace.grants.creators} disabled={actionsDisabled}
           request={readDetails} workspaceError={workspaceError || signOutError} />
       ) : <FlatList<RecordItem>
         ref={list}

@@ -3,12 +3,14 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from './api';
+import { CreationButton, type CreationPerson } from './CreationFields';
+import GrantCreateForm from './GrantCreateForm';
 import { actOnGrant, grantActions, grantStatuses, loadGrant, loadGrants, parseGrantDate,
   type Grant, type GrantAction, type GrantDetail, type GrantWrite } from './grants';
 import { colors } from './theme';
 import type { AuthorizedRequest } from './workspace';
 
-type Props = { people: ReadonlyMap<string, string>; request: AuthorizedRequest; disabled: boolean; workspaceError: string };
+type Props = { people: ReadonlyMap<string, string>; creators: readonly CreationPerson[] | null; request: AuthorizedRequest; disabled: boolean; workspaceError: string };
 type ActionDisplay = { label: string; field?: string; date?: true; deadline?: true; request?: true };
 
 const actionKeys = Object.keys(grantActions) as GrantAction[];
@@ -29,12 +31,13 @@ function date(at: string) {
   return Number.isFinite(timestamp) ? formatter.format(timestamp) : 'Срок не указан';
 }
 
-export default function GrantsScreen({ people, request, disabled, workspaceError }: Props) {
+export default function GrantsScreen({ people, creators, request, disabled, workspaceError }: Props) {
   const insets = useSafeAreaInsets();
   const pending = useRef(false);
   const loadedPeople = useRef<ReadonlyMap<string, string> | null>(null);
   const [rows, setRows] = useState<Grant[] | null>(null);
   const [selected, setSelected] = useState('');
+  const [creating, setCreating] = useState(false);
   const [detail, setDetail] = useState<GrantDetail | null>(null);
   const [busy, setBusy] = useState<'read' | 'write' | null>(null);
   const [blocked, setBlocked] = useState(false);
@@ -215,6 +218,10 @@ export default function GrantsScreen({ people, request, disabled, workspaceError
         <Text style={styles.meta}>Председатель · {person(active.chairUserId)}</Text>
         {!!active.description && <Text style={styles.body}>{active.description}</Text>}
       </View>
+      {!!active.attachments.length && <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.title}>Прикреплённые файлы</Text>
+        {active.attachments.map(file => <Text key={file.id} style={styles.body}>{file.fileName}</Text>)}
+      </View>}
       {!!active.resultText && <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.title}>Результат</Text>
         <Text style={styles.body}>{active.resultText}</Text>
@@ -282,11 +289,24 @@ export default function GrantsScreen({ people, request, disabled, workspaceError
   const term = query.trim().toLocaleLowerCase();
   const visible = rows?.filter(row => row.title.toLocaleLowerCase().includes(term)
     && (!onlyReview || row.allowedActions.some(action => reviewKeys.includes(action)))) ?? [];
-  return <FlatList key="grant-list" data={visible} keyExtractor={grant => grant.id}
+  return <>
+    {creating && creators && <GrantCreateForm people={creators} request={request} disabled={stop}
+      onClose={() => setCreating(false)}
+      onCreated={grant => {
+        setCreating(false);
+        setSelected(grant.id);
+        setDetail(grant);
+        setRows(previous => [grant, ...(previous ?? []).filter(row => row.id !== grant.id)]);
+        setError('');
+        setBlocked(false);
+        setSuccess('Заявка отправлена на разрешение запуска.');
+      }} />}
+    <FlatList key="grant-list" data={visible} keyExtractor={grant => grant.id}
     contentContainerStyle={content} keyboardShouldPersistTaps="handled"
     refreshing={busy === 'read'} onRefresh={stop ? undefined : () => void read('', true)}
     ListHeaderComponent={<>
       {header('Гранты')}
+      {!!creators && <CreationButton title="Новый грант" primary disabled={stop} onPress={() => setCreating(true)} />}
       <TextInput accessibilityLabel="Поиск грантов" placeholder="Название заявки" placeholderTextColor={colors.muted}
         value={query} onChangeText={setQuery} clearButtonMode="while-editing" style={styles.input} />
       <View style={styles.filters}>
@@ -304,7 +324,8 @@ export default function GrantsScreen({ people, request, disabled, workspaceError
       <Text style={styles.meta}>Срок · {date(item.dueAt)}</Text>
       <Text style={styles.meta}>Ответственный · {person(item.assigneeId)}</Text>
     </Pressable>}
-  />;
+  />
+  </>;
 }
 
 const styles = StyleSheet.create({
