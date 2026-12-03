@@ -260,7 +260,7 @@ export default function App() {
 
   if (origin && session) {
     return (
-      <WorkspaceScreen origin={origin} profile={session.user} workspace={workspace} loading={loadingWorkspace}
+      <WorkspaceScreen profile={session.user} workspace={workspace} loading={loadingWorkspace}
         readingDetails={readingDetails} readDetails={readDetails}
         signingOut={action === 'signing-out'} workspaceError={workspaceError} signOutError={message}
         onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask}

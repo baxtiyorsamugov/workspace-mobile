@@ -1,9 +1,11 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Image, Linking, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AiModulesPanel from './AiModulesPanel';
+import AiModuleScreen from './AiModuleScreen';
+import type { AiModule } from './aiModules';
 import { ApiError } from './api';
 import { CreationButton } from './CreationFields';
 import type { Profile } from './auth';
@@ -26,7 +28,6 @@ import type { AuthorizedRequest, PaymentHistoryContext, Workspace } from './work
 import type { WorkspaceSnapshot } from './workspaceEvents';
 
 type Props = {
-  origin: string;
   profile: Profile;
   workspace: Workspace | null;
   loading: boolean;
@@ -135,13 +136,14 @@ function Status({ label }: { label: string }) {
 }
 
 export default function WorkspaceScreen({
-  origin, profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError,
+  profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError,
   onRefresh, onSignOut, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
 }: Props) {
   const insets = useSafeAreaInsets();
   const list = useRef<FlatList<RecordItem>>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [selectedAiKey, setSelectedAiKey] = useState<AiModule['key']>();
   const [banner, setBanner] = useState<WorkspaceNotification | null>(null);
   const seenNotices = useRef<Set<string> | null>(null);
   const [chatTarget, setChatTarget] = useState<{ id: string | null }>();
@@ -175,6 +177,7 @@ export default function WorkspaceScreen({
   const actionsDisabled = signingOut || loading || readingDetails;
   const initials = profile.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const notifications = workspace?.notifications;
+  const activeAiModule = workspace?.aiModules.find(module => module.key === selectedAiKey);
   const unread = notifications?.filter(item => !item.readAt).length ?? 0;
 
   useEffect(() => {
@@ -231,7 +234,8 @@ export default function WorkspaceScreen({
     const target = notificationTarget(item);
     if (!target) return;
     if (target.kind === 'ai') {
-      await Linking.openURL(`${origin}/?mobileModule=${target.id}`);
+      changeSection('aiModules');
+      setSelectedAiKey(target.id);
     } else {
       changeSection(target.kind);
       if (target.kind === 'messenger') setChatTarget({ id: target.id });
@@ -389,7 +393,7 @@ export default function WorkspaceScreen({
             {loading && !workspace && <ActivityIndicator accessibilityLabel="Загрузка рабочего пространства" color={colors.navy} />}
             {workspace && !active && <Text style={styles.secondary}>У вашей учётной записи нет доступа к этим разделам.</Text>}
             {active?.key === 'aiModules' && workspace && (
-              <AiModulesPanel origin={origin} modules={workspace.aiModules} disabled={actionsDisabled} />
+              <AiModulesPanel modules={workspace.aiModules} disabled={actionsDisabled} onOpen={module => setSelectedAiKey(module.key)} />
             )}
             {!selected && recordsSection && (
               <>
@@ -540,6 +544,8 @@ export default function WorkspaceScreen({
           actionLabel={notificationAction} onRead={onNotificationRead} onReadAll={onNotificationsReadAll}
           onOpen={openNotification} />
       )}
+      {activeAiModule && <AiModuleScreen key={activeAiModule.key} module={activeAiModule}
+        request={readDetails} onClose={() => setSelectedAiKey(undefined)} />}
     </View>
   );
 }
