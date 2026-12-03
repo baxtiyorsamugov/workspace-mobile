@@ -5,6 +5,7 @@ import { paymentEvents, type PaymentCreator } from './paymentCreation';
 import { readMessenger, type Messenger } from './messenger';
 import { readNotifications, type WorkspaceNotification } from './notifications';
 import { readPayments, type Payment } from './payments';
+import type { ProjectAccess } from './projects';
 import { readTasks, type Task, type TaskViewer } from './tasks';
 
 export type PaymentHistoryContext = {
@@ -22,13 +23,14 @@ export type Workspace = {
   aiModules: readonly AiModule[];
   notifications: readonly WorkspaceNotification[];
   paymentHistory?: PaymentHistoryContext;
+  projectAccess?: ProjectAccess;
 };
 
 export type AuthorizedRequest = <T>(load: (origin: string, token: string) => Promise<T>) => Promise<T>;
 
 type ModuleAccess = {
   moduleKey?: string;
-  permissions?: { view?: boolean; approve?: boolean; create?: boolean };
+  permissions?: { view?: boolean; approve?: boolean; edit?: boolean; create?: boolean };
 };
 
 type Labelled = { id: string; label: string };
@@ -91,6 +93,16 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       messenger: canView('messenger') ? readMessenger(data, people) : null,
       aiModules: aiModules.filter(({ key }) => canView(key)),
       notifications: readNotifications(data.notifications),
+      projectAccess: canView('project_hub') ? {
+        viewerId: typeof user?.id === 'string' ? user.id : '',
+        people,
+        canEdit: moduleAccess.some(entry => entry?.moduleKey === 'project_hub' && entry.permissions?.edit === true),
+        canCreate: ['manager', 'admin', 'superadmin'].includes(user?.role) &&
+          moduleAccess.some(entry => entry?.moduleKey === 'project_hub' && entry.permissions?.create === true),
+        canAssignManager: ['admin', 'superadmin'].includes(user?.role),
+        activePeople: readCreationPeople(data.people),
+        canPublish: moduleAccess.some(entry => entry?.moduleKey === 'calendar' && entry.permissions?.create === true),
+      } : undefined,
       paymentHistory: payments ? paymentHistory(data, people) : undefined,
     };
   });

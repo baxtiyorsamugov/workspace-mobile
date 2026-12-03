@@ -138,8 +138,8 @@ export function PersonChoices({ people, label, selected, onToggle, disabled, mul
   </View>;
 }
 
-export function FileChoices({ selection, disabled, hint, heading = "Файлы" }: {
-  selection: ReturnType<typeof useDraftFiles>; disabled: boolean; hint: string; heading?: string;
+export function FileChoices({ selection, disabled, hint, mayRemove, heading = "Файлы" }: {
+  selection: ReturnType<typeof useDraftFiles>; disabled: boolean; hint: string; heading?: string; mayRemove?: (file: DraftFile) => boolean;
 }) {
   return <View style={creationStyles.card}>
     <Text accessibilityRole="header" style={creationStyles.subtitle}>{heading}</Text>
@@ -150,10 +150,10 @@ export function FileChoices({ selection, disabled, hint, heading = "Файлы" 
         <Text style={creationStyles.label}>{file.name}</Text>
         <Text style={creationStyles.meta}>{Math.max(1, Math.ceil(file.size / 1024)).toLocaleString('ru-RU')} КБ</Text>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={'Убрать ' + file.name}
+      {(!mayRemove || mayRemove(file)) && <Pressable accessibilityRole="button" accessibilityLabel={'Убрать ' + file.name}
         disabled={disabled} onPress={() => selection.remove(file.uri)} style={creationStyles.remove}>
         <SymbolView name="xmark" size={16} tintColor={colors.link} />
-      </Pressable>
+      </Pressable>}
     </View>)}
     {!!selection.fileError && <Text accessibilityRole="alert" style={creationStyles.error}>{selection.fileError}</Text>}
     <CreationButton title={selection.choosing ? 'Открываю файлы…' : 'Выбрать файлы'}
