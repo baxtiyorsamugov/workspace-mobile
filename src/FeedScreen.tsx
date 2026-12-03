@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { closeUnsavedForm, useSectionBack } from './EdgeBack';
 import { ApiError } from './api';
 import { commentOnFeedPost, createFeedPost, setFeedLike, type Feed, type FeedComment, type FeedPost } from './feed';
 import { colors } from './theme';
@@ -140,6 +141,12 @@ export default function FeedScreen({ feed, disabled, refreshing, error, request,
       setSending(false);
     }
   }
+
+  useSectionBack(Boolean(compose || selectedId), () => {
+    if (sending) return;
+    if (reply) setReply(null);
+    else closeUnsavedForm(Boolean(title || body), close);
+  });
 
   const back = (
     <Pressable accessibilityRole="button" accessibilityLabel="К ленте" disabled={sending} onPress={close} style={styles.back}>

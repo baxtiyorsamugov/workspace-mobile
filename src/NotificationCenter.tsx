@@ -1,7 +1,8 @@
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { EdgeBackModal } from './EdgeBack';
 import { needsAction, type WorkspaceNotification } from './notifications';
 import { colors } from './theme';
 
@@ -88,7 +89,7 @@ export default function NotificationCenter({
   }
 
   return (
-    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <EdgeBackModal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View accessibilityViewIsModal style={styles.sheet}>
         <View style={styles.header}>
           <View style={styles.headline}>
@@ -161,7 +162,7 @@ export default function NotificationCenter({
           }}
         />
       </View>
-    </Modal>
+    </EdgeBackModal>
   );
 }
 

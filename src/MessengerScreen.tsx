@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSectionBack } from './EdgeBack';
 import { ApiError } from './api';
 import {
   loadMessages, markChatRead, mergeRecentMessages, messageLengthLimit, sendMessage,
@@ -266,10 +267,16 @@ export default function MessengerScreen({
     item.title.toLocaleLowerCase().includes(search))
     .sort((a, b) => (pinOrder.get(a.id) ?? pinned.length) - (pinOrder.get(b.id) ?? pinned.length));
 
+  const close = () => setChatId(null);
+  useSectionBack(Boolean(chat || showingArchive), () => {
+    if (chat) close();
+    else setShowArchive(false);
+  });
+
   if (chat) {
     return <Conversation key={chat.id} chat={chat} people={people} request={request} disabled={disabled}
       liveUpdate={liveUpdate} covered={covered}
-      close={() => setChatId(null)} onChatUpdate={onChatUpdate} draft={drafts.get(chat.id) ?? ''}
+      close={close} onChatUpdate={onChatUpdate} draft={drafts.get(chat.id) ?? ''}
       setDraft={value => setDrafts(previous => {
         const next = new Map(previous);
         if (value) next.set(chat.id, value);

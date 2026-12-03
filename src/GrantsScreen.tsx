@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { closeUnsavedForm, useSectionBack } from './EdgeBack';
 import { ApiError } from './api';
 import { CreationButton, type CreationPerson } from './CreationFields';
 import GrantCreateForm from './GrantCreateForm';
@@ -184,10 +185,23 @@ export default function GrantsScreen({ people, creators, request, disabled, work
     });
   }
 
+  function back() {
+    setSelected('');
+    setDetail(null);
+    setError('');
+    setSuccess('');
+    setBlocked(false);
+    clearForm();
+  }
+
+  useSectionBack(Boolean(selected), () => {
+    if (busy) return;
+    if (choice) closeUnsavedForm(Boolean(text || due), clearForm);
+    else back();
+  });
+
   const header = (title: string) => <View style={styles.header}>
-    {!!selected && <Pressable accessibilityRole="button" accessibilityLabel="К грантам" disabled={busy !== null} onPress={() => {
-      setSelected(''); setDetail(null); setError(''); setSuccess(''); setBlocked(false); clearForm();
-    }} style={styles.action}>
+    {!!selected && <Pressable accessibilityRole="button" accessibilityLabel="К грантам" disabled={busy !== null} onPress={back} style={styles.action}>
       <SymbolView name="chevron.left" size={14} tintColor={colors.link} />
       <Text style={styles.link}>К грантам</Text>
     </Pressable>}

@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSectionBack } from './EdgeBack';
 import { ApiError } from './api';
 import { loadEmployees, type Employee, type EmployeeDirectory } from './employees';
 import { colors } from './theme';
@@ -68,9 +69,12 @@ export default function EmployeesScreen({ request, disabled }: { request: Author
   });
   useEffect(() => { loadOnce(); }, [disabled]);
 
+  const close = () => setSelected('');
+  useSectionBack(Boolean(employee), close);
+
   const contentStyle = [styles.content, { paddingBottom: insets.bottom + 20 }];
   if (employee) return <ScrollView contentContainerStyle={contentStyle}>
-    <Pressable accessibilityRole="button" accessibilityLabel="К сотрудникам" onPress={() => setSelected('')} style={styles.inlineButton}>
+    <Pressable accessibilityRole="button" accessibilityLabel="К сотрудникам" onPress={close} style={styles.inlineButton}>
       <SymbolView name="chevron.left" size={14} tintColor={colors.link} />
       <Text style={styles.link}>К сотрудникам</Text>
     </Pressable>
