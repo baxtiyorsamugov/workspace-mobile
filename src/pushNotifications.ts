@@ -36,6 +36,21 @@ async function getPushStatus(origin: string, accessToken: string) {
     async response => (await response.json()).available === true);
 }
 
+async function deviceToken(notifications: Notifications) {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const result = await Promise.race([
+      notifications.getDevicePushTokenAsync(),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('APNs registration timed out')), 12_000);
+      }),
+    ]);
+    return result.data;
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 function iosAllowed(permission: Awaited<ReturnType<Notifications['getPermissionsAsync']>>) {
   return permission.granted && permission.ios?.allowsAlert !== false;
 }
@@ -90,7 +105,7 @@ export function usePushNotifications(origin: string | null, session: Session | n
         setStatus('blocked');
         return;
       }
-      const token = newToken ?? (await native.getDevicePushTokenAsync()).data;
+      const token = newToken ?? await deviceToken(native);
       if (typeof token !== 'string' || !token) throw new Error('Invalid APNs device token');
       await updateDevice(origin, session.accessToken, id, token);
       await SecureStore.setItemAsync(ownerKey, userKey, storeOptions);
