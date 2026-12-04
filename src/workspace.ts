@@ -110,7 +110,7 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       } : null,
       aiModules: aiModules.filter(({ key }) => canView(key)),
       employees: canView('employees') ? true : undefined,
-      additionalSections: workspaceSections.filter(section => section.key === 'settings' || canView(section.key)),
+      additionalSections: workspaceSections.filter(section => section.key === 'settings' || section.key === 'support' || canView(section.key)),
       notifications: readNotifications(data.notifications),
       projectAccess: canView('project_hub') ? {
         viewerId: typeof user?.id === 'string' ? user.id : '',

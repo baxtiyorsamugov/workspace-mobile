@@ -6,6 +6,7 @@ export const workspaceSectionGroups = [
     { key: 'calendar', title: 'Календарь', icon: 'calendar', description: 'События и встречи' },
     { key: 'assistant', title: 'Ассистент', icon: 'sparkles', description: 'Диалоги и подготовка рабочих действий' },
     { key: 'settings', title: 'Настройки', icon: 'gearshape', description: 'Профиль, вход и настройки аккаунта' },
+    { key: 'support', title: 'Поддержка', icon: 'questionmark.circle', description: 'Сообщения об ошибках и предложения' },
   ] },
   { title: 'Документы и связь', sections: [
     { key: 'incoming_letters', title: 'Входящие письма', icon: 'tray', description: 'Письма, поручения и исполнение' },
