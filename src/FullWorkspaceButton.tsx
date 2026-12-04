@@ -13,7 +13,7 @@ export default function FullWorkspaceButton({ disabled, onPress }: {
 }
 
 const styles = StyleSheet.create({
-  button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 7 },
+  button: { flexShrink: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 7 },
   label: { color: colors.link, fontWeight: '700', fontSize: 14 },
   dimmed: { opacity: 0.5 },
 });

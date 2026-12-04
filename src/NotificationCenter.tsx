@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EdgeBackModal } from './EdgeBack';
 import FullWorkspaceButton from './FullWorkspaceButton';
@@ -73,6 +73,8 @@ export default function NotificationCenter({
   visible, items, disabled, refreshing, onClose, onDismiss, onOpenFull, onRefresh, actionLabel, onRead, onReadAll, onOpen,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.5;
   const [filter, setFilter] = useState<Filter>('all');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -98,23 +100,26 @@ export default function NotificationCenter({
       <View accessibilityViewIsModal style={styles.sheet}>
         <View style={styles.header}>
           <View style={styles.headline}>
-            <Text accessibilityRole="header" style={styles.title}>Уведомления</Text>
-            <FullWorkspaceButton disabled={busy || disabled} onPress={onOpenFull} />
+            <Text accessibilityRole="header" maxFontSizeMultiplier={1.7} style={styles.title}>Уведомления</Text>
+            {!largeText && <FullWorkspaceButton disabled={busy || disabled} onPress={onOpenFull} />}
             <Pressable accessibilityRole="button" accessibilityLabel="Закрыть уведомления" onPress={onClose} style={styles.smallButton}>
               <SymbolView name="xmark" size={18} tintColor={colors.navy} />
             </Pressable>
           </View>
+          {largeText && <View style={styles.expandedActions}>
+            <FullWorkspaceButton disabled={busy || disabled} onPress={onOpenFull} />
+          </View>}
           {unread > 0 && (
             <Pressable accessibilityRole="button" disabled={busy || disabled}
               onPress={() => void perform(onReadAll)} style={styles.readAll}>
               <Text style={styles.link}>Отметить все прочитанными</Text>
             </Pressable>
           )}
-          <View style={styles.tabs}>
+          <View style={[styles.tabs, largeText && styles.wrappingTabs]}>
             {filters.map(tab => (
               <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{ selected: filter === tab.id }}
                 accessibilityLabel={`${tab.title}, ${counts[tab.id]}`}
-                onPress={() => setFilter(tab.id)} style={[styles.tab, filter === tab.id && styles.activeTab]}>
+                onPress={() => setFilter(tab.id)} style={[styles.tab, largeText && styles.wrappingTab, filter === tab.id && styles.activeTab]}>
                 <Text style={[styles.tabText, filter === tab.id && styles.activeTabText]}>{tab.title} {counts[tab.id]}</Text>
               </Pressable>
             ))}
@@ -178,10 +183,13 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 6 },
   headline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { color: colors.navy, fontSize: 25, fontWeight: '700', flexShrink: 1 },
+  expandedActions: { alignSelf: 'flex-start' },
   readAll: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   link: { color: colors.link, fontSize: 14, fontWeight: '600' },
   tabs: { flexDirection: 'row', gap: 4, padding: 4, backgroundColor: '#DCEBEC', borderRadius: 12 },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
+  wrappingTabs: { flexWrap: 'wrap' },
+  wrappingTab: { flex: 0, flexGrow: 1, paddingHorizontal: 9 },
   activeTab: { backgroundColor: colors.surface },
   tabText: { color: colors.navy, fontSize: 13, textAlign: 'center' },
   activeTabText: { color: colors.link, fontWeight: '700' },

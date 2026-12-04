@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EdgeBackModal, WorkspaceBack } from './EdgeBack';
 import WorkspaceSectionCards from './WorkspaceSectionCards';
@@ -150,6 +150,8 @@ export default function WorkspaceScreen({
   onRefresh, onSignOut, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const inlineFullActions = fontScale < 1.5;
   const list = useRef<FlatList<RecordItem>>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -396,7 +398,7 @@ export default function WorkspaceScreen({
             accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(true)} style={styles.iconButton}>
             <SymbolView name="line.3.horizontal" size={21} tintColor={colors.navy} />
           </Pressable>
-          {fullSection && <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />}
+          {fullSection && inlineFullActions && <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />}
         </View>
         <View style={styles.toolbarActions}>
           <Pressable accessibilityRole="button" accessibilityLabel="Обновить"
@@ -416,6 +418,9 @@ export default function WorkspaceScreen({
           </Pressable>
         </View>
       </View>
+      {fullSection && !inlineFullActions && <View style={styles.expandedActions}>
+        <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />
+      </View>}
       {banner && !notificationsOpen && !menuOpen && (
         <NotificationBanner item={banner} onOpen={showNotifications} onDismiss={() => setBanner(null)} />
       )}
@@ -660,6 +665,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12, paddingBottom: 8,
   },
   toolbarLeading: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  expandedActions: { alignSelf: 'flex-start', marginHorizontal: 16 },
   toolbarActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   notificationBadge: {
