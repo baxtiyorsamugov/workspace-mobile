@@ -8,6 +8,7 @@ import {
   loadMessages, markChatRead, mergeRecentMessages, messageLengthLimit, sendMessage,
   type Chat, type ChatUpdate, type Message, type MessagePage, type Messenger,
 } from './messenger';
+import { useFullWorkspaceRecord } from './fullWorkspaceRecord';
 import { colors } from './theme';
 import type { AuthorizedRequest } from './workspace';
 import type { WorkspaceSnapshot } from './workspaceEvents';
@@ -268,6 +269,7 @@ export default function MessengerScreen({
     .sort((a, b) => (pinOrder.get(a.id) ?? pinned.length) - (pinOrder.get(b.id) ?? pinned.length));
 
   const close = () => setChatId(null);
+  useFullWorkspaceRecord('messenger', chat?.id);
   useSectionBack(Boolean(chat || showingArchive), () => {
     if (chat) close();
     else setShowArchive(false);

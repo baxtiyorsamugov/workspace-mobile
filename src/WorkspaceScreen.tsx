@@ -1,19 +1,20 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EdgeBackModal, WorkspaceBack } from './EdgeBack';
 import WorkspaceSectionCards from './WorkspaceSectionCards';
-import type { AiModule } from './aiModules';
 import WorkspaceWebScreen from './WorkspaceWebScreen';
 import WorkspaceSectionsPanel from './WorkspaceSectionsPanel';
-import type { WorkspaceSection } from './workspaceSections';
+import type { EmbeddedWorkspaceKey } from './workspaceSections';
 import { ApiError } from './api';
 import { CreationButton } from './CreationFields';
 import type { Profile } from './auth';
 import EmployeesScreen from './EmployeesScreen';
 import type { FeedPost } from './feed';
+import FullWorkspaceButton from './FullWorkspaceButton';
+import { FullWorkspaceRecordContext, type FullWorkspaceRecord } from './fullWorkspaceRecord';
 import FeedScreen from './FeedScreen';
 import GrantsScreen from './GrantsScreen';
 import type { ChatUpdate } from './messenger';
@@ -63,17 +64,20 @@ const paymentModes: ReadonlyArray<{ key: PaymentMode; title: string }> = [
 type RecordItem = Task | Payment;
 
 const sections = [
-  { key: 'teamOverview', title: 'Обзор команды', icon: 'person.2' },
-  { key: 'employees', title: 'Сотрудники', icon: 'person.crop.rectangle' },
-  { key: 'tasks', title: 'Задачи', icon: 'checklist' },
-  { key: 'projectAccess', title: 'Проекты', icon: 'folder' },
-  { key: 'payments', title: 'Заявки на оплату', icon: 'creditcard' },
-  { key: 'messenger', title: 'Мессенджер', icon: 'bubble.left.and.bubble.right' },
-  { key: 'grants', title: 'Гранты', icon: 'trophy' },
-  { key: 'feed', title: 'Лента', icon: 'newspaper' },
+  { key: 'teamOverview', moduleKey: 'team_overview', title: 'Обзор команды', icon: 'person.2' },
+  { key: 'employees', moduleKey: 'employees', title: 'Сотрудники', icon: 'person.crop.rectangle' },
+  { key: 'tasks', moduleKey: 'tasks', title: 'Задачи', icon: 'checklist' },
+  { key: 'projectAccess', moduleKey: 'project_hub', title: 'Проекты', icon: 'folder' },
+  { key: 'payments', moduleKey: 'payment_requests', title: 'Заявки на оплату', icon: 'creditcard' },
+  { key: 'messenger', moduleKey: 'messenger', title: 'Мессенджер', icon: 'bubble.left.and.bubble.right' },
+  { key: 'grants', moduleKey: 'grants', title: 'Гранты', icon: 'trophy' },
+  { key: 'feed', moduleKey: 'feed', title: 'Лента', icon: 'newspaper' },
   { key: 'aiModules', title: 'ИИ-модули', icon: 'sparkles' },
   { key: 'additionalSections', title: 'Ещё разделы', icon: 'square.grid.2x2' },
 ] as const;
+
+const fullNotifications = { key: 'notifications', title: 'Уведомления' } as const;
+type WebDestination = { key: EmbeddedWorkspaceKey; entityId?: string };
 
 const priorityLabels: Readonly<Record<string, string>> = {
   low: 'Низкий',
@@ -146,10 +150,15 @@ export default function WorkspaceScreen({
   onRefresh, onSignOut, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const inlineFullActions = fontScale < 1.5;
   const list = useRef<FlatList<RecordItem>>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [selectedWebKey, setSelectedWebKey] = useState<AiModule['key'] | WorkspaceSection['key']>();
+  const [openingFullNotifications, setOpeningFullNotifications] = useState(false);
+  const [returningToNotifications, setReturningToNotifications] = useState(false);
+  const [webDestination, setWebDestination] = useState<WebDestination>();
+  const fullRecord = useRef<FullWorkspaceRecord | null>(null);
   const [banner, setBanner] = useState<WorkspaceNotification | null>(null);
   const seenNotices = useRef<Set<string> | null>(null);
   const [chatTarget, setChatTarget] = useState<{ id: string | null }>();
@@ -184,8 +193,12 @@ export default function WorkspaceScreen({
   const actionsDisabled = signingOut || loading || readingDetails;
   const initials = profile.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const notifications = workspace?.notifications;
-  const activeAiModule = workspace?.aiModules.find(module => module.key === selectedWebKey);
-  const activeWebSection = activeAiModule ?? workspace?.additionalSections.find(section => section.key === selectedWebKey);
+  const activeAiModule = workspace?.aiModules.find(module => module.key === webDestination?.key);
+  const additionalWebSection = workspace?.additionalSections.find(section => section.key === webDestination?.key);
+  const fullSection = active && 'moduleKey' in active ? { key: active.moduleKey, title: active.title } : undefined;
+  const fullWebSection = fullSection && fullSection.key === webDestination?.key ? fullSection
+    : workspace && webDestination?.key === 'notifications' ? fullNotifications : undefined;
+  const activeWebSection = activeAiModule ?? additionalWebSection ?? fullWebSection;
   const unread = notifications?.filter(item => !item.readAt).length ?? 0;
 
   useEffect(() => {
@@ -246,7 +259,7 @@ export default function WorkspaceScreen({
     if (!target) return;
     if (target.kind === 'ai' || target.kind === 'additional') {
       changeSection(target.kind === 'ai' ? 'aiModules' : 'additionalSections');
-      setSelectedWebKey(target.id);
+      setWebDestination({ key: target.id });
     } else {
       changeSection(target.kind);
       if (target.kind === 'messenger') setChatTarget({ id: target.id });
@@ -312,6 +325,41 @@ export default function WorkspaceScreen({
     setMenuOpen(false);
   }
 
+  function openFullSection() {
+    if (!fullSection) return;
+    const record = fullRecord.current;
+    const entityId = selected?.id ?? (record?.section === fullSection.key ? record.id : undefined);
+    setWebDestination({ key: fullSection.key, entityId });
+  }
+
+  function closeWebSection() {
+    if (fullWebSection?.key === 'notifications') {
+      setReturningToNotifications(true);
+      return;
+    }
+    setWebDestination(undefined);
+    if (fullWebSection) onRefresh();
+  }
+
+  function finishClosingWebSection() {
+    if (!returningToNotifications) return;
+    setReturningToNotifications(false);
+    setWebDestination(undefined);
+    setNotificationsOpen(true);
+    onRefresh();
+  }
+
+  function openFullNotifications() {
+    setOpeningFullNotifications(true);
+    setNotificationsOpen(false);
+  }
+
+  function finishClosingNotifications() {
+    if (!openingFullNotifications) return;
+    setOpeningFullNotifications(false);
+    setWebDestination({ key: fullNotifications.key });
+  }
+
   function closeRecord() {
     if (openedFromTeam && available.some(section => section.key === 'teamOverview')) {
       if (previousSections.current.at(-1) === 'teamOverview') previousSections.current.pop();
@@ -341,13 +389,17 @@ export default function WorkspaceScreen({
   }
 
   return (
+    <FullWorkspaceRecordContext.Provider value={fullRecord}>
     <WorkspaceBack style={styles.screen} onBack={goBack}>
       <StatusBar barStyle="dark-content" />
       <View style={[styles.toolbar, { paddingTop: insets.top + 6 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Открыть меню"
-          accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(true)} style={styles.iconButton}>
-          <SymbolView name="line.3.horizontal" size={21} tintColor={colors.navy} />
-        </Pressable>
+        <View style={styles.toolbarLeading}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Открыть меню"
+            accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(true)} style={styles.iconButton}>
+            <SymbolView name="line.3.horizontal" size={21} tintColor={colors.navy} />
+          </Pressable>
+          {fullSection && inlineFullActions && <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />}
+        </View>
         <View style={styles.toolbarActions}>
           <Pressable accessibilityRole="button" accessibilityLabel="Обновить"
             accessibilityState={{ disabled: actionsDisabled }} disabled={actionsDisabled} onPress={refresh}
@@ -366,6 +418,9 @@ export default function WorkspaceScreen({
           </Pressable>
         </View>
       </View>
+      {fullSection && !inlineFullActions && <View style={styles.expandedActions}>
+        <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />
+      </View>}
       {banner && !notificationsOpen && !menuOpen && (
         <NotificationBanner item={banner} onOpen={showNotifications} onDismiss={() => setBanner(null)} />
       )}
@@ -394,7 +449,7 @@ export default function WorkspaceScreen({
       ) : active?.key === 'messenger' && workspace?.messenger ? (
         <MessengerScreen messenger={workspace.messenger} disabled={actionsDisabled} refreshing={loading}
           request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError}
-          liveUpdate={liveUpdate} target={chatTarget} covered={notificationsOpen || menuOpen} />
+          liveUpdate={liveUpdate} target={chatTarget} covered={notificationsOpen || menuOpen || Boolean(activeWebSection)} />
       ) : active?.key === 'grants' && workspace?.grants ? (
         <GrantsScreen people={workspace.grants.people} creators={workspace.grants.creators} disabled={actionsDisabled}
           request={readDetails} workspaceError={workspaceError || signOutError} />
@@ -437,11 +492,11 @@ export default function WorkspaceScreen({
             {loading && !workspace && <ActivityIndicator accessibilityLabel="Загрузка рабочего пространства" color={colors.navy} />}
             {workspace && !active && <Text style={styles.secondary}>У вашей учётной записи нет доступа к этим разделам.</Text>}
             {active?.key === 'aiModules' && workspace && (
-              <WorkspaceSectionCards sections={workspace.aiModules} disabled={actionsDisabled} onOpen={module => setSelectedWebKey(module.key)} />
+              <WorkspaceSectionCards sections={workspace.aiModules} disabled={actionsDisabled} onOpen={module => setWebDestination({ key: module.key })} />
             )}
             {active?.key === 'additionalSections' && workspace && (
               <WorkspaceSectionsPanel sections={workspace.additionalSections} disabled={actionsDisabled}
-                onOpen={section => setSelectedWebKey(section.key)} />
+                onOpen={section => setWebDestination({ key: section.key })} />
             )}
             {!selected && recordsSection && (
               <>
@@ -586,16 +641,20 @@ export default function WorkspaceScreen({
           </LinearGradient>
         </View>
       </EdgeBackModal>
-      {notificationsOpen && (
-        <NotificationCenter items={notifications ?? []} refreshing={loading} disabled={actionsDisabled}
-          onClose={() => setNotificationsOpen(false)} onRefresh={onRefresh}
+      {(notificationsOpen || openingFullNotifications || webDestination?.key === 'notifications') && (
+        <NotificationCenter visible={notificationsOpen} items={notifications ?? []}
+          refreshing={loading} disabled={actionsDisabled} onClose={() => setNotificationsOpen(false)}
+          onDismiss={finishClosingNotifications} onOpenFull={openFullNotifications} onRefresh={onRefresh}
           actionLabel={notificationAction} onRead={onNotificationRead} onReadAll={onNotificationsReadAll}
           onOpen={openNotification} />
       )}
       {activeWebSection && <WorkspaceWebScreen key={activeWebSection.key} section={activeWebSection}
-        backLabel={activeAiModule ? 'К ИИ-модулям' : 'К разделам Workspace'}
-        request={readDetails} onClose={() => setSelectedWebKey(undefined)} onSignOut={onSignOut} />}
+        entityId={webDestination?.entityId} visible={!returningToNotifications}
+        backLabel={activeAiModule ? 'К ИИ-модулям' : additionalWebSection ? 'К разделам Workspace'
+          : 'Назад к разделу «' + activeWebSection.title + '»'}
+        request={readDetails} onClose={closeWebSection} onDismiss={finishClosingWebSection} onSignOut={onSignOut} />}
     </WorkspaceBack>
+    </FullWorkspaceRecordContext.Provider>
   );
 }
 
@@ -605,6 +664,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
     paddingHorizontal: 12, paddingBottom: 8,
   },
+  toolbarLeading: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  expandedActions: { alignSelf: 'flex-start', marginHorizontal: 16 },
   toolbarActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   notificationBadge: {
