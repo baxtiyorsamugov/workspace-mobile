@@ -66,7 +66,12 @@ export function usePushNotifications(origin: string | null, session: Session | n
     if (!native) return;
     function handle(response: ReturnType<Notifications['getLastNotificationResponse']>) {
       if (response?.actionIdentifier !== native?.DEFAULT_ACTION_IDENTIFIER) return;
-      const id = pushNotificationId(response?.notification.request.content.data);
+      const delivery = response?.notification.request;
+      // Expo exposes custom top-level APNs keys on the iOS push trigger's payload.
+      const trigger = delivery?.trigger;
+      const payload = trigger && 'type' in trigger && trigger.type === 'push' ? trigger.payload : undefined;
+      const id = pushNotificationId(payload)
+        ?? pushNotificationId(delivery?.content.data);
       if (id) {
         setNotificationId(id);
         native?.clearLastNotificationResponse();
