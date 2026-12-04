@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { closeUnsavedForm, useSectionBack } from './EdgeBack';
 import { ApiError } from './api';
 import { commentOnFeedPost, createFeedPost, setFeedLike, type Feed, type FeedComment, type FeedPost } from './feed';
+import { useFullWorkspaceRecord } from './fullWorkspaceRecord';
 import { colors } from './theme';
 import type { AuthorizedRequest } from './workspace';
 
@@ -142,6 +143,7 @@ export default function FeedScreen({ feed, disabled, refreshing, error, request,
     }
   }
 
+  useFullWorkspaceRecord('feed', selected?.id);
   useSectionBack(Boolean(compose || selectedId), () => {
     if (sending) return;
     if (reply) setReply(null);

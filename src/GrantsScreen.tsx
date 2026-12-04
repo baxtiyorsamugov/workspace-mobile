@@ -8,6 +8,7 @@ import { CreationButton, type CreationPerson } from './CreationFields';
 import GrantCreateForm from './GrantCreateForm';
 import { actOnGrant, grantActions, grantStatuses, loadGrant, loadGrants, parseGrantDate,
   type Grant, type GrantAction, type GrantDetail, type GrantWrite } from './grants';
+import { useFullWorkspaceRecord } from './fullWorkspaceRecord';
 import { colors } from './theme';
 import type { AuthorizedRequest } from './workspace';
 
@@ -194,6 +195,7 @@ export default function GrantsScreen({ people, creators, request, disabled, work
     clearForm();
   }
 
+  useFullWorkspaceRecord('grants', active?.id);
   useSectionBack(Boolean(selected), () => {
     if (busy) return;
     if (choice) closeUnsavedForm(Boolean(text || due), clearForm);

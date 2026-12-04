@@ -4,12 +4,11 @@ import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { EdgeBackModal } from './EdgeBack';
-import type { AiModule } from './aiModules';
 import { ApiError, request } from './api';
 import { downloadScript, useEmbeddedDownloads } from './embeddedDownloads';
 import { colors } from './theme';
 import type { AuthorizedRequest } from './workspace';
-import type { WorkspaceSection } from './workspaceSections';
+import type { EmbeddedWorkspaceKey } from './workspaceSections';
 
 type ModuleLaunch = { origin: string; source: { uri: string; method: 'POST'; headers: { Authorization: string } } };
 
@@ -28,8 +27,9 @@ function externalServiceLink(section: string, value: string) {
   } catch { return false; }
 }
 
-export default function WorkspaceWebScreen({ section, backLabel, request: authorize, onClose, onSignOut }: {
-  section: AiModule | WorkspaceSection; backLabel: string; request: AuthorizedRequest; onClose: () => void; onSignOut: () => void;
+export default function WorkspaceWebScreen({ section, entityId, backLabel, request: authorize, onClose, onSignOut }: {
+  section: { key: EmbeddedWorkspaceKey; title: string }; entityId?: string; backLabel: string;
+  request: AuthorizedRequest; onClose: () => void; onSignOut: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [attempt, setAttempt] = useState(0);
@@ -42,7 +42,9 @@ export default function WorkspaceWebScreen({ section, backLabel, request: author
   const prepare = useEffectEvent(() => authorize<ModuleLaunch>(async (origin, token) => {
     await request(origin, '/auth/me', { headers: { Authorization: 'Bearer ' + token } }, async () => undefined);
     return { origin, source: {
-      uri: origin + '/api/v1/auth/web/mobile/' + section.key, method: 'POST',
+      uri: origin + '/api/v1/auth/web/mobile/' + section.key +
+        (entityId ? '?entityId=' + encodeURIComponent(entityId) : ''),
+      method: 'POST',
       headers: { Authorization: 'Bearer ' + token },
     } };
   }));

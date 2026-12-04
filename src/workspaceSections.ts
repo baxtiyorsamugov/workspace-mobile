@@ -1,3 +1,5 @@
+import type { AiModule } from './aiModules';
+
 export const workspaceSectionGroups = [
   { title: 'Рабочее пространство', sections: [
     { key: 'home', title: 'Главная', icon: 'house', description: 'Рабочий день и личная сводка' },
@@ -28,3 +30,7 @@ export const workspaceSectionGroups = [
 
 export type WorkspaceSection = (typeof workspaceSectionGroups)[number]['sections'][number];
 export const workspaceSections = workspaceSectionGroups.flatMap(group => [...group.sections] as WorkspaceSection[]);
+
+export type FullWorkspaceSectionKey = 'tasks' | 'payment_requests' | 'project_hub' | 'grants' | 'messenger'
+  | 'team_overview' | 'employees' | 'feed' | 'notifications';
+export type EmbeddedWorkspaceKey = AiModule['key'] | WorkspaceSection['key'] | FullWorkspaceSectionKey;

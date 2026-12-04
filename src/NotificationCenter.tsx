@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EdgeBackModal } from './EdgeBack';
+import FullWorkspaceButton from './FullWorkspaceButton';
 import { needsAction, type WorkspaceNotification } from './notifications';
 import { colors } from './theme';
 
@@ -31,10 +32,13 @@ const formatTime = new Intl.DateTimeFormat('ru-RU', {
 });
 
 type Props = {
+  visible: boolean;
   items: readonly WorkspaceNotification[];
   disabled: boolean;
   refreshing: boolean;
   onClose: () => void;
+  onDismiss: () => void;
+  onOpenFull: () => void;
   onRefresh: () => void;
   actionLabel: (item: WorkspaceNotification) => string | undefined;
   onRead: (item: WorkspaceNotification) => Promise<void>;
@@ -66,7 +70,7 @@ export function NotificationBanner({ item, onOpen, onDismiss }: {
 }
 
 export default function NotificationCenter({
-  items, disabled, refreshing, onClose, onRefresh, actionLabel, onRead, onReadAll, onOpen,
+  visible, items, disabled, refreshing, onClose, onDismiss, onOpenFull, onRefresh, actionLabel, onRead, onReadAll, onOpen,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<Filter>('all');
@@ -76,7 +80,7 @@ export default function NotificationCenter({
   const unread = items.filter(item => !item.readAt).length;
   const required = items.filter(needsAction).length;
   const counts = { all: items.length, unread, action: required };
-  const visible = items.filter(item => filter === 'all' || (filter === 'unread' ? !item.readAt : needsAction(item)));
+  const visibleItems = items.filter(item => filter === 'all' || (filter === 'unread' ? !item.readAt : needsAction(item)));
 
   async function perform(operation: () => Promise<void>) {
     if (pending.current || disabled) return;
@@ -89,11 +93,13 @@ export default function NotificationCenter({
   }
 
   return (
-    <EdgeBackModal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <EdgeBackModal visible={visible} animationType="slide" presentationStyle="pageSheet"
+      onRequestClose={onClose} onDismiss={onDismiss}>
       <View accessibilityViewIsModal style={styles.sheet}>
         <View style={styles.header}>
           <View style={styles.headline}>
             <Text accessibilityRole="header" style={styles.title}>Уведомления</Text>
+            <FullWorkspaceButton disabled={busy || disabled} onPress={onOpenFull} />
             <Pressable accessibilityRole="button" accessibilityLabel="Закрыть уведомления" onPress={onClose} style={styles.smallButton}>
               <SymbolView name="xmark" size={18} tintColor={colors.navy} />
             </Pressable>
@@ -116,7 +122,7 @@ export default function NotificationCenter({
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         </View>
         <FlatList
-          data={visible}
+          data={visibleItems}
           keyExtractor={item => item.id}
           refreshing={refreshing}
           onRefresh={onRefresh}

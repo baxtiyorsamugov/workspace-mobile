@@ -9,6 +9,7 @@ import ProjectCreateForm from './ProjectCreateForm';
 import ProjectSourceFiles from './ProjectSourceFiles';
 import { changeProjectItem, loadProjectHub, workStatuses, type ProjectAccess, type ProjectHub,
   type WorkChange, type WorkStatus } from './projects';
+import { useFullWorkspaceRecord } from './fullWorkspaceRecord';
 import { colors } from './theme';
 import type { AuthorizedRequest } from './workspace';
 
@@ -137,6 +138,7 @@ export default function ProjectHubScreen({ access, request, disabled, workspaceE
     else setProjectId('');
   }
 
+  useFullWorkspaceRecord('project_hub', project?.id);
   useSectionBack(Boolean(projectId), () => {
     if (busy === 'save') return;
     if (choice) closeUnsavedForm(Boolean(reason), () => {
