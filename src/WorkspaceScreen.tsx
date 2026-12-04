@@ -154,6 +154,7 @@ export default function WorkspaceScreen({
   const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [openingFullNotifications, setOpeningFullNotifications] = useState(false);
+  const [returningToNotifications, setReturningToNotifications] = useState(false);
   const [webDestination, setWebDestination] = useState<WebDestination>();
   const fullRecord = useRef<FullWorkspaceRecord | null>(null);
   const [banner, setBanner] = useState<WorkspaceNotification | null>(null);
@@ -330,8 +331,20 @@ export default function WorkspaceScreen({
   }
 
   function closeWebSection() {
+    if (fullWebSection?.key === 'notifications') {
+      setReturningToNotifications(true);
+      return;
+    }
     setWebDestination(undefined);
     if (fullWebSection) onRefresh();
+  }
+
+  function finishClosingWebSection() {
+    if (!returningToNotifications) return;
+    setReturningToNotifications(false);
+    setWebDestination(undefined);
+    setNotificationsOpen(true);
+    onRefresh();
   }
 
   function openFullNotifications() {
@@ -623,7 +636,7 @@ export default function WorkspaceScreen({
           </LinearGradient>
         </View>
       </EdgeBackModal>
-      {(notificationsOpen || openingFullNotifications) && (
+      {(notificationsOpen || openingFullNotifications || webDestination?.key === 'notifications') && (
         <NotificationCenter visible={notificationsOpen} items={notifications ?? []}
           refreshing={loading} disabled={actionsDisabled} onClose={() => setNotificationsOpen(false)}
           onDismiss={finishClosingNotifications} onOpenFull={openFullNotifications} onRefresh={onRefresh}
@@ -631,9 +644,10 @@ export default function WorkspaceScreen({
           onOpen={openNotification} />
       )}
       {activeWebSection && <WorkspaceWebScreen key={activeWebSection.key} section={activeWebSection}
-        entityId={webDestination?.entityId}
-        backLabel={activeAiModule ? 'К ИИ-модулям' : additionalWebSection ? 'К разделам Workspace' : 'К рабочему пространству'}
-        request={readDetails} onClose={closeWebSection} onSignOut={onSignOut} />}
+        entityId={webDestination?.entityId} visible={!returningToNotifications}
+        backLabel={activeAiModule ? 'К ИИ-модулям' : additionalWebSection ? 'К разделам Workspace'
+          : 'Назад к разделу «' + activeWebSection.title + '»'}
+        request={readDetails} onClose={closeWebSection} onDismiss={finishClosingWebSection} onSignOut={onSignOut} />}
     </WorkspaceBack>
     </FullWorkspaceRecordContext.Provider>
   );

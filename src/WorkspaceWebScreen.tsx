@@ -27,9 +27,9 @@ function externalServiceLink(section: string, value: string) {
   } catch { return false; }
 }
 
-export default function WorkspaceWebScreen({ section, entityId, backLabel, request: authorize, onClose, onSignOut }: {
-  section: { key: EmbeddedWorkspaceKey; title: string }; entityId?: string; backLabel: string;
-  request: AuthorizedRequest; onClose: () => void; onSignOut: () => void;
+export default function WorkspaceWebScreen({ section, entityId, visible = true, backLabel, request: authorize, onClose, onDismiss, onSignOut }: {
+  section: { key: EmbeddedWorkspaceKey; title: string }; entityId?: string; visible?: boolean; backLabel: string;
+  request: AuthorizedRequest; onClose: () => void; onDismiss?: () => void; onSignOut: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [attempt, setAttempt] = useState(0);
@@ -70,7 +70,7 @@ export default function WorkspaceWebScreen({ section, entityId, backLabel, reque
     return true;
   }
 
-  return <EdgeBackModal animationType="slide" onRequestClose={onClose}>
+  return <EdgeBackModal visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
     <View accessibilityViewIsModal style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.header}>
         <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onClose} style={styles.back}>
