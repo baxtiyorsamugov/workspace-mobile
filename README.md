@@ -12,10 +12,12 @@
 pnpm install --frozen-lockfile
 cp .env.example .env.local
 # Укажите HTTPS-адрес тестового шлюза Workspace в .env.local.
-pnpm ios
+pnpm exec expo start --ios
 ```
 
-Для запуска приложения на физическом iPhone запустите `pnpm start` и откройте QR-код в Expo Go, если доступна версия, совместимая с Expo SDK 58. [Настройка окружения Expo](https://docs.expo.dev/get-started/set-up-your-environment/)
+Для быстрой проверки интерфейса на физическом iPhone запустите `pnpm start` и откройте QR-код в Expo Go, если доступна версия, совместимая с Expo SDK 58. [Настройка окружения Expo](https://docs.expo.dev/get-started/set-up-your-environment/)
+
+Для проверки push-уведомлений соберите отдельное приложение командой `pnpm ios` с Xcode и CocoaPods. Отдельная сборка нужна для собственного идентификатора `uz.yuksalish.workspace` и разрешения APNs. [Настройка и проверка push](docs/ios-pilot.md#push-уведомления)
 
 ## Проверки и документация
 

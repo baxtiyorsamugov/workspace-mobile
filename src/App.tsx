@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView,
   StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View,
@@ -11,6 +11,7 @@ import type { FeedPost } from './feed';
 import type { ChatUpdate } from './messenger';
 import { markAllNotificationsRead, markNotificationRead, type WorkspaceNotification } from './notifications';
 import type { Payment } from './payments';
+import { usePushNotifications } from './pushNotifications';
 import type { Task } from './tasks';
 import { loadWorkspace, type AuthorizedRequest, type Workspace } from './workspace';
 import { useWorkspaceEvents, type WorkspaceSnapshot } from './workspaceEvents';
@@ -38,6 +39,8 @@ export default function App() {
   const [message, setMessage] = useState('');
   const [action, setAction] = useState<'signing-in' | 'signing-out' | null>(null);
   const busy = action !== null;
+  const push = usePushNotifications(origin, session);
+  const [pushDestination, setPushDestination] = useState<string>();
   const pending = useRef(false);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -188,6 +191,18 @@ export default function App() {
     }
   }
 
+  const followPush = useEffectEvent(async (id: string) => {
+    if (pending.current) return;
+    push.processed();
+    await reload();
+    setPushDestination(id);
+  });
+  useEffect(() => {
+    if (session && push.notificationId && !busy && !readingDetails && !loadingWorkspace) {
+      void followPush(push.notificationId);
+    }
+  }, [session, push.notificationId, busy, readingDetails, loadingWorkspace]);
+
   async function endSession() {
     if (!origin || !session || pending.current) return;
     pending.current = true;
@@ -196,6 +211,7 @@ export default function App() {
     try {
       await signOut(origin, session, setSession);
       setSession(null);
+      setPushDestination(undefined);
       setWorkspace(null);
       setWorkspaceError('');
     } catch {
@@ -265,6 +281,7 @@ export default function App() {
         signingOut={action === 'signing-out'} workspaceError={workspaceError} signOutError={message}
         onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask}
         onPaymentUpdate={updatePayment} onFeedUpdate={updateFeedPost} liveUpdate={liveUpdate}
+        push={push} pushDestination={pushDestination} onPushOpened={() => setPushDestination(undefined)}
         onNotificationRead={readNotification} onNotificationsReadAll={readAllNotifications} />
     );
   }
