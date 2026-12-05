@@ -93,6 +93,6 @@
 4. Повторите после отключения push и выхода из аккаунта. Новые системные баннеры для этой установки должны перестать поступать. История остаётся в центре.
 5. Для диагностики отображения на iOS Simulator используйте `xcrun simctl push booted uz.yuksalish.workspace <локальный.apns>`. В JSON нужны `aps.alert` и `workspaceNotificationId` с UUID тестового события. Фактическую доставку подтверждает отдельная отправка через APNs sandbox.
 
-Для подписанной production-сборки задайте `WORKSPACE_APNS_ENVIRONMENT=production` до генерации iOS-проекта и настройте на сервере production APNs. При смене окружения перегенерируйте нативный проект, чтобы пересоздать entitlement. Сборку sandbox проверяйте на тестовом сервере. APNs-ключ хранится только на сервере.
+Для подписанной production-сборки задайте `WORKSPACE_APNS_ENVIRONMENT=production` до генерации iOS-проекта и настройте на сервере production APNs. Для смены окружения перегенерируйте папку `ios/` командой `WORKSPACE_APNS_ENVIRONMENT=production pnpm exec expo prebuild --platform ios --clean`. В сгенерированном проекте проверьте значение `aps-environment` перед сборкой. Сборку sandbox проверяйте на тестовом сервере. APNs-ключ хранится только на сервере.
 
 Системный баннер содержит общий текст для приватности экрана блокировки. В самом приложении остаются подробные уведомления. [Документация Apple по APNs](https://developer.apple.com/documentation/usernotifications/setting-up-a-remote-notification-server)
