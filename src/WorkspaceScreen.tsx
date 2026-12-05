@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EdgeBackModal, WorkspaceBack } from './EdgeBack';
@@ -20,6 +20,7 @@ import GrantsScreen from './GrantsScreen';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
 import NotificationCenter, { NotificationBanner } from './NotificationCenter';
+import type { usePushNotifications } from './pushNotifications';
 import { needsAction, type WorkspaceNotification } from './notifications';
 import { loadPaymentArchive, type Payment, type PaymentArchive, type PaymentArchivePage } from './payments';
 import PaymentCreateForm from './PaymentCreateForm';
@@ -41,6 +42,9 @@ type Props = {
   readDetails: AuthorizedRequest;
   workspaceError: string;
   signOutError: string;
+  push: ReturnType<typeof usePushNotifications>;
+  pushDestination?: string;
+  onPushOpened: () => void;
   onRefresh: () => void;
   onSignOut: () => void;
   onChatUpdate: (id: string, patch: ChatUpdate) => void;
@@ -147,7 +151,7 @@ function Status({ label }: { label: string }) {
 
 export default function WorkspaceScreen({
   profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError,
-  onRefresh, onSignOut, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
+  push, pushDestination, onPushOpened, onRefresh, onSignOut, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -271,6 +275,19 @@ export default function WorkspaceScreen({
     }
     setNotificationsOpen(false);
   }
+
+  const openPush = useEffectEvent((id: string) => {
+    onPushOpened();
+    const item = notifications?.find(note => note.id === id);
+    if (!item || !notificationTarget(item)) {
+      showNotifications();
+      return;
+    }
+    void openNotification(item).catch(showNotifications);
+  });
+  useEffect(() => {
+    if (pushDestination && !actionsDisabled && !activeWebSection) openPush(pushDestination);
+  }, [pushDestination, actionsDisabled, activeWebSection]);
 
   async function readArchive(mode: PaymentArchive, offset: number) {
     if (archivePending.current) return;
@@ -646,7 +663,7 @@ export default function WorkspaceScreen({
           refreshing={loading} disabled={actionsDisabled} onClose={() => setNotificationsOpen(false)}
           onDismiss={finishClosingNotifications} onOpenFull={openFullNotifications} onRefresh={onRefresh}
           actionLabel={notificationAction} onRead={onNotificationRead} onReadAll={onNotificationsReadAll}
-          onOpen={openNotification} />
+          onOpen={openNotification} push={push} />
       )}
       {activeWebSection && <WorkspaceWebScreen key={activeWebSection.key} section={activeWebSection}
         entityId={webDestination?.entityId} visible={!returningToNotifications}

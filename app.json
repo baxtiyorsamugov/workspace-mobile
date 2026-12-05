@@ -3,12 +3,18 @@
     "name": "Yuksalish Workspace",
     "slug": "yuksalish-workspace-mobile",
     "version": "0.1.0",
-    "platforms": ["ios"],
+    "platforms": [
+      "ios"
+    ],
     "ios": {
       "supportsTablet": false,
+      "bundleIdentifier": "uz.yuksalish.workspace",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Workspace использует микрофон для голосового ввода в Ассистенте."
       }
-    }
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
   }
 }

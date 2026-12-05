@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EdgeBackModal } from './EdgeBack';
 import FullWorkspaceButton from './FullWorkspaceButton';
 import { needsAction, type WorkspaceNotification } from './notifications';
+import type { usePushNotifications } from './pushNotifications';
 import { colors } from './theme';
 
 const filters = [
@@ -33,6 +34,7 @@ const formatTime = new Intl.DateTimeFormat('ru-RU', {
 
 type Props = {
   visible: boolean;
+  push: ReturnType<typeof usePushNotifications>;
   items: readonly WorkspaceNotification[];
   disabled: boolean;
   refreshing: boolean;
@@ -70,7 +72,7 @@ export function NotificationBanner({ item, onOpen, onDismiss }: {
 }
 
 export default function NotificationCenter({
-  visible, items, disabled, refreshing, onClose, onDismiss, onOpenFull, onRefresh, actionLabel, onRead, onReadAll, onOpen,
+  visible, items, push, disabled, refreshing, onClose, onDismiss, onOpenFull, onRefresh, actionLabel, onRead, onReadAll, onOpen,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -84,13 +86,16 @@ export default function NotificationCenter({
   const counts = { all: items.length, unread, action: required };
   const visibleItems = items.filter(item => filter === 'all' || (filter === 'unread' ? !item.readAt : needsAction(item)));
 
-  async function perform(operation: () => Promise<void>) {
+  async function perform(
+    operation: () => Promise<void>,
+    failureMessage = 'Не удалось выполнить действие. Попробуйте ещё раз.',
+  ) {
     if (pending.current || disabled) return;
     pending.current = true;
     setBusy(true);
     setError('');
     try { await operation(); }
-    catch { setError('Не удалось выполнить действие. Попробуйте ещё раз.'); }
+    catch { setError(failureMessage); }
     finally { pending.current = false; setBusy(false); }
   }
 
@@ -109,6 +114,18 @@ export default function NotificationCenter({
           {largeText && <View style={styles.expandedActions}>
             <FullWorkspaceButton disabled={busy || disabled} onPress={onOpenFull} />
           </View>}
+          {push.status !== 'unavailable' && (
+            <Pressable accessibilityRole="button" disabled={busy || disabled || push.busy}
+              onPress={() => void perform(
+                push.toggle, 'Не удалось изменить push-уведомления. Проверьте соединение и повторите попытку.',
+              )} style={styles.readAll}>
+              <Text style={styles.link}>
+                {push.status === 'on' ? 'Отключить push-уведомления'
+                  : push.status === 'blocked' ? 'Разрешить уведомления в настройках iPhone'
+                    : 'Включить push-уведомления'}
+              </Text>
+            </Pressable>
+          )}
           {unread > 0 && (
             <Pressable accessibilityRole="button" disabled={busy || disabled}
               onPress={() => void perform(onReadAll)} style={styles.readAll}>
