@@ -9,6 +9,7 @@
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Workspace использует микрофон для голосового ввода в Ассистенте."
       }
-    }
+    },
+    "plugins": ["expo-secure-store"]
   }
 }

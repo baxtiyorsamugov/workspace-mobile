@@ -1,9 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView,
-  StatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View,
+  StatusBar, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
 import { ApiError, apiOrigin } from './api';
 import { refreshSession, type Session, signIn, signOut } from './auth';
@@ -11,6 +11,7 @@ import type { FeedPost } from './feed';
 import type { ChatUpdate } from './messenger';
 import { markAllNotificationsRead, markNotificationRead, type WorkspaceNotification } from './notifications';
 import type { Payment } from './payments';
+import { clearSavedRefreshToken, loadSavedRefreshToken, saveRefreshToken } from './savedSession';
 import type { Task } from './tasks';
 import { loadWorkspace, type AuthorizedRequest, type Workspace } from './workspace';
 import { useWorkspaceEvents, type WorkspaceSnapshot } from './workspaceEvents';
@@ -29,6 +30,8 @@ export default function App() {
   const [needsCode, setNeedsCode] = useState(false);
   const [codeExpanded, setCodeExpanded] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [keepSignedIn, setKeepSignedIn] = useState(false);
+  const [restore, setRestore] = useState<'checking' | 'retry' | 'ready'>(origin ? 'checking' : 'ready');
   const [session, setSession] = useState<Session | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [workspaceError, setWorkspaceError] = useState('');
@@ -39,7 +42,77 @@ export default function App() {
   const [action, setAction] = useState<'signing-in' | 'signing-out' | null>(null);
   const busy = action !== null;
   const pending = useRef(false);
+  const persistSession = useRef(false);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
+
+  async function acceptSession(api: string, next: Session) {
+    if (persistSession.current) {
+      try {
+        await saveRefreshToken(api, next.refreshToken);
+      } catch {
+        persistSession.current = false;
+        await clearSavedRefreshToken().catch(() => undefined);
+        setMessage('Не удалось сохранить вход на этом iPhone. После закрытия приложения потребуется войти снова.');
+      }
+    }
+    setSession(next);
+  }
+
+  async function clearSession() {
+    persistSession.current = false;
+    await clearSavedRefreshToken().catch(() => undefined);
+    setSession(null);
+    setWorkspace(null);
+    setLiveUpdate(undefined);
+    setWorkspaceError('');
+    setKeepSignedIn(false);
+  }
+
+  async function restoreSession() {
+    if (!origin || pending.current) return;
+    pending.current = true;
+    setRestore('checking');
+    setMessage('');
+    try {
+      const token = await loadSavedRefreshToken(origin);
+      if (token) {
+        const restored = await refreshSession(origin, token);
+        persistSession.current = true;
+        await acceptSession(origin, restored);
+        await refreshWorkspace(origin, restored);
+      }
+      setRestore('ready');
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        await clearSession();
+        setMessage('Сохранённый сеанс завершён. Войдите снова.');
+        setRestore('ready');
+      } else {
+        setRestore('retry');
+      }
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  async function forgetSavedSignIn() {
+    if (pending.current) return;
+    pending.current = true;
+    setRestore('checking');
+    try {
+      await clearSavedRefreshToken();
+      setMessage('');
+      setRestore('ready');
+    } catch {
+      setMessage('Не удалось удалить сохранённый вход. Попробуйте снова.');
+      setRestore('retry');
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  const restoreOnLaunch = useEffectEvent(() => { void restoreSession(); });
+  useEffect(() => { restoreOnLaunch(); }, []);
 
   async function readWithSession<T>(
     api: string, current: Session, load: (origin: string, token: string) => Promise<T>,
@@ -49,14 +122,12 @@ export default function App() {
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
       try {
-        const refreshed = await refreshSession(api, current);
-        setSession(refreshed);
+        const refreshed = await refreshSession(api, current.refreshToken);
+        await acceptSession(api, refreshed);
         return await load(api, refreshed.accessToken);
       } catch (refreshError) {
         if (refreshError instanceof ApiError && refreshError.status === 401) {
-          setSession(null);
-          setWorkspace(null);
-          setWorkspaceError('');
+          await clearSession();
           setMessage('Сеанс истёк. Войдите снова.');
         }
         throw refreshError;
@@ -194,10 +265,9 @@ export default function App() {
     setAction('signing-out');
     setMessage('');
     try {
-      await signOut(origin, session, setSession);
-      setSession(null);
-      setWorkspace(null);
-      setWorkspaceError('');
+      await signOut(origin, session, next => acceptSession(origin, next));
+      await clearSession();
+      setMessage('');
     } catch {
       setMessage('Не удалось завершить сеанс. Проверьте соединение и повторите попытку.');
     } finally {
@@ -207,7 +277,7 @@ export default function App() {
   }
 
   async function submit() {
-    if (!origin || pending.current) return;
+    if (!origin || pending.current || restore !== 'ready') return;
     setMessage('');
     if (!/^[a-z0-9._-]{3,64}$/i.test(username.trim())) {
       setMessage('Введите логин, используя латинские буквы, цифры, точки, дефисы или подчёркивания.');
@@ -227,7 +297,8 @@ export default function App() {
     Keyboard.dismiss();
     try {
       const signedIn = await signIn(origin, username.trim(), password, code || undefined);
-      setSession(signedIn);
+      persistSession.current = keepSignedIn;
+      await acceptSession(origin, signedIn);
       setPassword('');
       setCode('');
       setNeedsCode(false);
@@ -286,7 +357,26 @@ export default function App() {
           <Text style={styles.wordmark}>Workspace</Text>
         </View>
 
-        <View style={styles.card}>
+        {restore === 'checking' ? (
+          <View style={styles.card}>
+            <ActivityIndicator color={colors.navy} />
+            <Text accessibilityRole="header" style={styles.title}>Восстанавливаем вход</Text>
+          </View>
+        ) : restore === 'retry' ? (
+          <View style={styles.card}>
+            <View style={styles.intro}>
+              <Text accessibilityRole="header" style={styles.title}>Не удалось восстановить вход</Text>
+              <Text style={styles.secondary}>Проверьте соединение и повторите попытку.</Text>
+            </View>
+            {!!message && <Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
+            <Pressable accessibilityRole="button" onPress={restoreSession} style={styles.button}>
+              <Text style={styles.buttonText}>Повторить</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={forgetSavedSignIn} style={styles.disclosure}>
+              <Text style={styles.restoreLink}>Удалить сохранённый вход</Text>
+            </Pressable>
+          </View>
+        ) : <View style={styles.card}>
           <View style={styles.intro}>
             <Text accessibilityRole="header" style={styles.title}>Добро пожаловать</Text>
             <Text style={styles.secondary}>Введите корпоративные данные доступа.</Text>
@@ -339,6 +429,12 @@ export default function App() {
             )}
           </View>
 
+          <View style={styles.rememberRow}>
+            <Text style={styles.rememberText}>Оставаться в системе на этом iPhone</Text>
+            <Switch accessibilityLabel="Оставаться в системе на этом iPhone"
+              disabled={busy || !origin} onValueChange={setKeepSignedIn} value={keepSignedIn}
+              trackColor={{ false: colors.line, true: colors.link }} />
+          </View>
           {(!origin || message) && (
             <Text accessibilityRole="alert" style={styles.error}>
               {origin ? message : 'Адрес сервера Workspace не настроен.'}
@@ -351,7 +447,7 @@ export default function App() {
               <Text style={[styles.buttonText, submitDisabled && styles.disabledButtonText]}>Войти</Text>
             )}
           </Pressable>
-        </View>
+        </View>}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -391,6 +487,9 @@ const styles = StyleSheet.create({
   visibility: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   disclosure: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   disclosureText: { flexShrink: 1, color: colors.muted, fontSize: 13, fontWeight: '500' },
+  rememberRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rememberText: { flex: 1, color: colors.ink, fontSize: 14, fontWeight: '500' },
+  restoreLink: { color: colors.link, fontSize: 14, fontWeight: '600', flexShrink: 1 },
   error: { color: colors.error, fontSize: 14 },
   button: {
     minHeight: 46, justifyContent: 'center', alignItems: 'center',
