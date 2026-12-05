@@ -23,8 +23,7 @@ export async function downloadChatAttachment(origin: string, token: string, atta
       }
       if (size !== attachment.byteSize) throw new Error('Incomplete attachment');
     } finally {
-      handle.close();
-      void reader.cancel().catch(() => undefined);
+      try { handle.close(); } finally { void reader.cancel().catch(() => undefined); }
     }
   }, 120_000);
 }
