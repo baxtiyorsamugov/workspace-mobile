@@ -20,6 +20,8 @@ export type Messenger = {
 
 export type ChatUpdate = Partial<Pick<Chat, 'preview' | 'time' | 'unread' | 'canSend'>>;
 
+export type MessageAttachment = { id: string; fileName: string; byteSize: number };
+
 export type Message = {
   id: string;
   authorId: string;
@@ -28,7 +30,7 @@ export type Message = {
   own: boolean;
   system: boolean;
   readByRecipient: boolean;
-  files: string[];
+  files: MessageAttachment[];
 };
 
 export type MessagePage = { messages: Message[]; hasOlder: boolean };
@@ -80,7 +82,7 @@ export function readMessenger(data: {
   };
 }
 
-function readMessage(value: unknown, chatId: string, files: ReadonlyMap<string, string[]>): Message {
+function readMessage(value: unknown, chatId: string, files: ReadonlyMap<string, MessageAttachment[]>): Message {
   const message = value as Record<string, unknown> | null | undefined;
   if (typeof message?.id !== 'string' || message.chatId !== chatId ||
     typeof message.authorId !== 'string' || typeof message.body !== 'string' || typeof message.time !== 'string') {
@@ -102,13 +104,15 @@ export function loadMessages(origin: string, token: string, chatId: string, befo
     if (!Array.isArray(page?.messages) || typeof page.hasOlder !== 'boolean') {
       throw new Error('Invalid Workspace message page');
     }
-    const files = new Map<string, string[]>();
+    const files = new Map<string, MessageAttachment[]>();
     if (Array.isArray(page.attachments)) {
       for (const file of page.attachments) {
-        if (file?.ownerType !== 'message' || typeof file.ownerId !== 'string' || typeof file.fileName !== 'string') continue;
-        const names = files.get(file.ownerId) ?? [];
-        names.push(file.fileName);
-        files.set(file.ownerId, names);
+        if (file?.ownerType !== 'message' || typeof file.ownerId !== 'string' ||
+          typeof file.id !== 'string' || typeof file.fileName !== 'string' ||
+          !Number.isSafeInteger(file.byteSize) || file.byteSize < 0) continue;
+        const attachments = files.get(file.ownerId) ?? [];
+        attachments.push({ id: file.id, fileName: file.fileName, byteSize: file.byteSize });
+        files.set(file.ownerId, attachments);
       }
     }
     const messages = page.messages.map((message: unknown) => readMessage(message, chatId, files));

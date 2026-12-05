@@ -4,12 +4,14 @@ import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleShee
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSectionBack } from './EdgeBack';
 import { ApiError } from './api';
+import { downloadChatAttachment } from './messageAttachment';
 import {
   loadMessages, markChatRead, mergeRecentMessages, messageLengthLimit, sendMessage,
-  type Chat, type ChatUpdate, type Message, type MessagePage, type Messenger,
+  type Chat, type ChatUpdate, type Message, type MessageAttachment, type MessagePage, type Messenger,
 } from './messenger';
 import { useFullWorkspaceRecord } from './fullWorkspaceRecord';
 import { colors } from './theme';
+import { createTemporaryDocument, discardTemporaryDocument, shareTemporaryDocument } from './temporaryDocument';
 import type { AuthorizedRequest } from './workspace';
 import type { WorkspaceSnapshot } from './workspaceEvents';
 import type { WorkspaceUpdate } from './workspaceSocket';
@@ -27,14 +29,24 @@ type Props = {
   covered: boolean;
 };
 
-function MessageBubble({ message, author }: { message: Message; author?: string }) {
+function MessageBubble({ message, author, onAttachment, activeAttachment, disabled }: {
+  message: Message; author?: string; onAttachment: (attachment: MessageAttachment) => void;
+  activeAttachment?: string; disabled: boolean;
+}) {
   if (message.system) return <Text style={styles.systemMessage}>{message.body}</Text>;
   return (
     <View style={[styles.bubble, message.own && styles.ownBubble]}>
       {!message.own && <Text style={styles.author}>{author ?? 'Сотрудник'}</Text>}
       {!!message.body && <Text selectable style={styles.body}>{message.body}</Text>}
-      {message.files.map((file, index) => (
-        <Text key={index} style={styles.attachment}>Вложение · {file}</Text>
+      {message.files.map(file => (
+        <Pressable key={file.id} accessibilityRole="button" accessibilityLabel={'Открыть файл ' + file.fileName}
+          accessibilityState={{ busy: activeAttachment === file.id, disabled }}
+          disabled={disabled} onPress={() => onAttachment(file)}
+          style={({ pressed }) => [styles.attachment, pressed && styles.pressed]}>
+          {activeAttachment === file.id ? <ActivityIndicator color={colors.link} /> :
+            <SymbolView name="arrow.down.document" size={17} tintColor={colors.link} />}
+          <Text style={styles.attachmentName}>{file.fileName}</Text>
+        </Pressable>
       ))}
       <View style={styles.messageFooter}>
         <Text style={styles.time}>{message.time}</Text>
@@ -60,9 +72,11 @@ function Conversation({ chat, people, draft, setDraft, close, disabled, request,
   const mounted = useRef(false);
   const pending = useRef(false);
   const [timeline, setTimeline] = useState<MessagePage | null>(null);
-  const [busy, setBusy] = useState<'latest' | 'older' | 'send' | 'live' | null>('latest');
+  const [busy, setBusy] = useState<'latest' | 'older' | 'send' | 'live' | 'attachment' | null>('latest');
   const appliedUpdate = useRef(liveUpdate);
   const [historyError, setHistoryError] = useState('');
+  const [activeAttachment, setActiveAttachment] = useState<string>();
+  const [attachmentError, setAttachmentError] = useState('');
   const [sendError, setSendError] = useState('');
   const [accessLost, setAccessLost] = useState(false);
   const [confirmHistoryBeforeResend, setConfirmHistoryBeforeResend] = useState(false);
@@ -179,6 +193,34 @@ function Conversation({ chat, people, draft, setDraft, close, disabled, request,
     }
   }
 
+  async function openAttachment(attachment: MessageAttachment) {
+    if (disabled || pending.current || accessLost) return;
+    pending.current = true;
+    setBusy('attachment');
+    setActiveAttachment(attachment.id);
+    setAttachmentError('');
+    let document: ReturnType<typeof createTemporaryDocument> | undefined;
+    try {
+      const temporary = createTemporaryDocument(attachment.fileName);
+      document = temporary;
+      await request((origin, token) => downloadChatAttachment(origin, token, attachment, temporary.file));
+      if (mounted.current) await shareTemporaryDocument(temporary.file);
+    } catch (error) {
+      if (mounted.current) {
+        setAttachmentError(error instanceof ApiError && [403, 404].includes(error.status)
+          ? 'Файл больше недоступен. Обновите переписку.'
+          : 'Не удалось открыть файл. Проверьте соединение и повторите попытку.');
+      }
+    } finally {
+      if (document) discardTemporaryDocument(document.folder);
+      pending.current = false;
+      if (mounted.current) {
+        setActiveAttachment(undefined);
+        setBusy(null);
+      }
+    }
+  }
+
   const messages = timeline?.messages ?? [];
   const actionsDisabled = disabled || busy !== null;
   const sendDisabled = actionsDisabled || !timeline || !body || tooLong || confirmHistoryBeforeResend;
@@ -195,6 +237,7 @@ function Conversation({ chat, people, draft, setDraft, close, disabled, request,
           <SymbolView name="arrow.clockwise" size={19} tintColor={colors.link} />
         </Pressable>
       </View>
+      {!!attachmentError && <Text accessibilityRole="alert" style={styles.noticeError}>{attachmentError}</Text>}
       {!!historyError && <Text accessibilityRole="alert" style={styles.noticeError}>{historyError}</Text>}
       {busy === 'latest' && <ActivityIndicator accessibilityLabel="Загрузка переписки" color={colors.link} />}
       {timeline && messages.length === 0 && <Text style={styles.notice}>Сообщений пока нет.</Text>}
@@ -212,7 +255,9 @@ function Conversation({ chat, people, draft, setDraft, close, disabled, request,
         }}
         data={[...messages].reverse()}
         keyExtractor={message => message.id}
-        renderItem={({ item }) => <MessageBubble message={item} author={people.get(item.authorId)} />}
+        renderItem={({ item }) => <MessageBubble message={item} author={people.get(item.authorId)}
+          onAttachment={file => void openAttachment(file)} activeAttachment={activeAttachment}
+          disabled={actionsDisabled} />}
         contentContainerStyle={styles.timeline}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
@@ -394,7 +439,12 @@ const styles = StyleSheet.create({
   author: { color: colors.link, fontSize: 13, fontWeight: '700' },
   secondary: { color: colors.muted, fontSize: 13 },
   body: { color: colors.ink, fontSize: 16, lineHeight: 21 },
-  attachment: { color: colors.muted, fontSize: 13 },
+  attachment: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginTop: 4,
+    paddingHorizontal: 9, paddingVertical: 6, borderWidth: 1, borderColor: colors.line, borderRadius: 10,
+    backgroundColor: colors.surface,
+  },
+  attachmentName: { flexShrink: 1, color: colors.link, fontSize: 14, fontWeight: '600' },
   messageFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
   systemMessage: { textAlign: 'center', padding: 8, color: colors.muted, fontSize: 13 },
   older: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },

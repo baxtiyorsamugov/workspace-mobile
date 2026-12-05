@@ -24,9 +24,10 @@ export async function request<T>(
   path: string,
   options: RequestInit,
   read: (response: Response) => Promise<T>,
+  timeoutMs = 15_000,
 ): Promise<T> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15_000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(origin + '/api/v1' + path, {
       ...options,
