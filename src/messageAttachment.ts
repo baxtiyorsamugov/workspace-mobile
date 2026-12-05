@@ -1,0 +1,29 @@
+import { FileMode, type File } from 'expo-file-system';
+import { request } from './api';
+import type { MessageAttachment } from './messenger';
+import { maxDocumentBytes } from './temporaryDocument';
+
+export async function downloadChatAttachment(origin: string, token: string, attachment: MessageAttachment, file: File) {
+  if (attachment.byteSize > maxDocumentBytes) throw new Error('Attachment exceeds download limit');
+  await request(origin, '/attachments/' + encodeURIComponent(attachment.id), {
+    headers: { Authorization: 'Bearer ' + token },
+    redirect: 'error',
+  }, async response => {
+    if (response.status !== 200 || !response.body) throw new Error('Attachment data unavailable');
+    const reader = response.body.getReader();
+    const handle = file.open(FileMode.WriteOnly);
+    let size = 0;
+    try {
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        size += chunk.value.byteLength;
+        if (size > attachment.byteSize) throw new Error('Invalid attachment size');
+        handle.writeBytesSync(chunk.value);
+      }
+      if (size !== attachment.byteSize) throw new Error('Incomplete attachment');
+    } finally {
+      try { handle.close(); } finally { void reader.cancel().catch(() => undefined); }
+    }
+  }, 120_000);
+}

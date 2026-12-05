@@ -1,9 +1,9 @@
-import { randomUUID } from 'expo-crypto';
-import { Directory, File, FileMode, Paths, type FileHandle } from 'expo-file-system';
-import { isAvailableAsync, shareAsync } from 'expo-sharing';
+import { FileMode, type Directory, type File, type FileHandle } from 'expo-file-system';
 import { useEffect, useRef, useState } from 'react';
 
-const maxBytes = 100 * 1024 * 1024;
+import {
+  createTemporaryDocument, discardTemporaryDocument, maxDocumentBytes, shareTemporaryDocument,
+} from './temporaryDocument';
 const chunkBytes = 48 * 1024;
 
 // Workspace prepares authenticated downloads as blob URLs before clicking a download link.
@@ -28,7 +28,7 @@ export const downloadScript = String.raw`(() => {
     if (busy) return;
     busy = true;
     try {
-      if (blob.size > ${maxBytes}) throw new Error();
+      if (blob.size > ${maxDocumentBytes}) throw new Error();
       post({type: 'start', name, size: blob.size});
       for (let offset = 0; offset < blob.size; offset += ${chunkBytes}) {
         const bytes = new Uint8Array(await blob.slice(offset, offset + ${chunkBytes}).arrayBuffer());
@@ -62,10 +62,6 @@ export const downloadScript = String.raw`(() => {
 
 type Transfer = { folder: Directory; file: File; handle: FileHandle; size: number; written: number };
 
-function remove(folder: Directory) {
-  try { folder.delete(); } catch { /* The system can clear the temporary directory. */ }
-}
-
 export function useEmbeddedDownloads() {
   const transfer = useRef<Transfer | null>(null);
   const sharing = useRef(false);
@@ -75,7 +71,7 @@ export function useEmbeddedDownloads() {
     const pending = transfer.current;
     transfer.current = null;
     if (!pending) return;
-    try { pending.handle.close(); } finally { remove(pending.folder); }
+    try { pending.handle.close(); } finally { discardTemporaryDocument(pending.folder); }
   }
 
   useEffect(() => discard, []);
@@ -88,20 +84,14 @@ export function useEmbeddedDownloads() {
         case 'start': {
           discard();
           setError('');
-          if (!Number.isSafeInteger(message.size) || message.size < 0 || message.size > maxBytes) {
+          if (!Number.isSafeInteger(message.size) || message.size < 0 || message.size > maxDocumentBytes) {
             throw new Error('Invalid download size');
           }
-          const name = typeof message.name === 'string'
-            ? message.name.replace(/[\x00-\x1f\x7f/\\:]/g, '_').replace(/^\.+/, '').trim().slice(0, 120)
-            : '';
-          const folder = new Directory(Paths.cache, 'workspace-download-' + randomUUID());
-          folder.create();
+          const { folder, file } = createTemporaryDocument(message.name);
           try {
-            const file = new File(folder, name || 'Документ Workspace');
-            file.create();
             transfer.current = { folder, file, handle: file.open(FileMode.WriteOnly), size: message.size, written: 0 };
           } catch (failure) {
-            remove(folder);
+            discardTemporaryDocument(folder);
             throw failure;
           }
           break;
@@ -126,11 +116,10 @@ export function useEmbeddedDownloads() {
           sharing.current = true;
           try {
             current.handle.close();
-            if (!await isAvailableAsync()) throw new Error('Sharing unavailable');
-            await shareAsync(current.file.uri, { dialogTitle: 'Сохранить документ' });
+            await shareTemporaryDocument(current.file);
           } finally {
             sharing.current = false;
-            remove(current.folder);
+            discardTemporaryDocument(current.folder);
           }
           break;
         }

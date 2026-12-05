@@ -17,6 +17,7 @@ import { loadWorkspace, type AuthorizedRequest, type Workspace } from './workspa
 import { useWorkspaceEvents, type WorkspaceSnapshot } from './workspaceEvents';
 import type { WorkspaceUpdate } from './workspaceSocket';
 import { colors } from './theme';
+import { clearAbandonedTemporaryDocuments } from './temporaryDocument';
 import WorkspaceScreen from './WorkspaceScreen';
 
 const origin = apiOrigin();
@@ -112,7 +113,10 @@ export default function App() {
   }
 
   const restoreOnLaunch = useEffectEvent(() => { void restoreSession(); });
-  useEffect(() => { restoreOnLaunch(); }, []);
+  useEffect(() => {
+    clearAbandonedTemporaryDocuments();
+    restoreOnLaunch();
+  }, []);
 
   async function readWithSession<T>(
     api: string, current: Session, load: (origin: string, token: string) => Promise<T>,
