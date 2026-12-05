@@ -22,15 +22,15 @@ export function signIn(origin: string, username: string, password: string, totpC
   }, readSession);
 }
 
-export function refreshSession(origin: string, session: Session): Promise<Session> {
+export function refreshSession(origin: string, refreshToken: string): Promise<Session> {
   return request(origin, '/auth/refresh', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken: session.refreshToken }),
+    body: JSON.stringify({ refreshToken }),
   }, readSession);
 }
 
-export async function signOut(origin: string, session: Session, updateSession: (session: Session) => void) {
+export async function signOut(origin: string, session: Session, updateSession: (session: Session) => Promise<void>) {
   const revoke = (accessToken: string) => request(origin, '/auth/logout', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + accessToken },
@@ -40,8 +40,8 @@ export async function signOut(origin: string, session: Session, updateSession: (
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) throw error;
     try {
-      const refreshed = await refreshSession(origin, session);
-      updateSession(refreshed);
+      const refreshed = await refreshSession(origin, session.refreshToken);
+      await updateSession(refreshed);
       await revoke(refreshed.accessToken);
     } catch (refreshError) {
       if (!(refreshError instanceof ApiError) || refreshError.status !== 401) throw refreshError;
