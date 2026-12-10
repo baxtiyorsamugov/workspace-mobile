@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aiModules, getWorkspaceNavigation, searchWorkspaceNavigation, workspaceSections } from '../src/workspaceSections.ts';
+import { aiModules, getDockHome, getWorkspaceNavigation, searchWorkspaceNavigation, workspaceSections } from '../src/workspaceSections.ts';
 
 const allSections = {
   tasks: [], payments: [], projectAccess: {}, grants: {}, messenger: {}, feed: {}, teamOverview: {}, employees: true,
@@ -36,4 +36,12 @@ test('finds partial titles across groups and ignores case and surrounding whites
   assert.deepEqual(keys(searchWorkspaceNavigation(groups, 'проект')), ['projectAccess', 'projects', 'project_funding']);
   assert.deepEqual(searchWorkspaceNavigation(groups, 'раздел отсутствует'), []);
   assert.equal(searchWorkspaceNavigation(groups, ' '), groups);
+});
+
+test('uses the team dock destination only with a leadership role and team access', () => {
+  assert.equal(getDockHome(null), undefined);
+  assert.equal(getDockHome(allSections), 'home');
+  assert.equal(getDockHome({ ...allSections, account: { teamHome: true } }), 'teamOverview');
+  assert.equal(getDockHome({ ...allSections, account: { teamHome: true }, teamOverview: undefined }), 'home');
+  assert.equal(getDockHome({ ...allSections, additionalSections: [] }), undefined);
 });

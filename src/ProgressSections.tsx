@@ -400,7 +400,7 @@ export function PaymentProgress({ payment, context }: { payment: Payment; contex
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FCFDFD', borderRadius: 14, padding: 12, gap: 12,
+    backgroundColor: colors.surface, borderRadius: 14, padding: 12, gap: 12,
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   group: { gap: 8 },

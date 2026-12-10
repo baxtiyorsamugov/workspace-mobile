@@ -17,12 +17,15 @@ import { loadWorkspace, type AuthorizedRequest, type Workspace } from './workspa
 import { useWorkspaceEvents, type WorkspaceSnapshot } from './workspaceEvents';
 import type { WorkspaceUpdate } from './workspaceSocket';
 import { colors } from './theme';
+import { useWorkspaceTheme } from './WorkspaceAppearance';
+import { changeAdministratorMode } from './workspaceExtras';
 import { clearAbandonedTemporaryDocuments } from './temporaryDocument';
 import WorkspaceScreen from './WorkspaceScreen';
 
 const origin = apiOrigin();
 
 export default function App() {
+  const { scheme } = useWorkspaceTheme();
   const { width } = useWindowDimensions();
   const logoWidth = Math.min(240, width * 0.74);
   const [username, setUsername] = useState('');
@@ -39,6 +42,7 @@ export default function App() {
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const [readingDetails, setReadingDetails] = useState(false);
   const [liveUpdate, setLiveUpdate] = useState<WorkspaceSnapshot>();
+  const [authority, setAuthority] = useState(0);
   const [message, setMessage] = useState('');
   const [action, setAction] = useState<'signing-in' | 'signing-out' | null>(null);
   const busy = action !== null;
@@ -263,6 +267,38 @@ export default function App() {
     }
   }
 
+  async function setAdminMode(enabled: boolean) {
+    if (!origin || !session || pending.current) throw new Error('Workspace request in progress');
+    pending.current = true;
+    setLoadingWorkspace(true);
+    setWorkspaceError('');
+    let changed = false;
+    try {
+      const next = await readWithSession(origin, session, async (api, token) => {
+        if (!changed) {
+          await changeAdministratorMode(api, token, enabled);
+          changed = true;
+          setWorkspace(null);
+          setLiveUpdate(undefined);
+          setAuthority(value => value + 1);
+        }
+        return loadWorkspace(api, token);
+      });
+      setWorkspace(next);
+    } catch (error) {
+      if (!(error instanceof ApiError) || ![401, 403, 409, 422].includes(error.status) || changed) {
+        setWorkspace(null);
+        setLiveUpdate(undefined);
+        if (!changed) setAuthority(value => value + 1);
+        setWorkspaceError('Не удалось проверить текущие права. Обновите данные Workspace.');
+      }
+      throw error;
+    } finally {
+      pending.current = false;
+      setLoadingWorkspace(false);
+    }
+  }
+
   async function endSession() {
     if (!origin || !session || pending.current) return;
     pending.current = true;
@@ -335,12 +371,12 @@ export default function App() {
 
   if (origin && session) {
     return (
-      <WorkspaceScreen profile={session.user} workspace={workspace} loading={loadingWorkspace}
+      <WorkspaceScreen key={authority} profile={session.user} workspace={workspace} loading={loadingWorkspace}
         readingDetails={readingDetails} readDetails={readDetails}
         signingOut={action === 'signing-out'} workspaceError={workspaceError} signOutError={message}
         onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask}
         onPaymentUpdate={updatePayment} onFeedUpdate={updateFeedPost} liveUpdate={liveUpdate}
-        onNotificationRead={readNotification} onNotificationsReadAll={readAllNotifications} />
+        onNotificationRead={readNotification} onNotificationsReadAll={readAllNotifications} onAdminMode={setAdminMode} />
     );
   }
 
@@ -349,8 +385,8 @@ export default function App() {
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
-      <StatusBar barStyle="dark-content" />
-      <LinearGradient pointerEvents="none" colors={['#EDF8F7', '#DDECF2', '#F6F2FA']}
+      <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
+      <LinearGradient pointerEvents="none" colors={scheme === 'dark' ? ['#101E2A', '#182635', '#1E293C'] : ['#EDF8F7', '#DDECF2', '#F6F2FA']}
         start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <View pointerEvents="none" style={styles.lowerWash} />
       <ScrollView contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="always"
@@ -458,7 +494,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, overflow: 'hidden', backgroundColor: '#EDF8F7' },
+  screen: { flex: 1, overflow: 'hidden', backgroundColor: colors.canvas },
   lowerWash: {
     position: 'absolute', left: '-58%', right: '-26%', top: '15%', height: '52%',
     backgroundColor: 'rgba(0, 145, 168, 0.045)', borderTopWidth: 1, borderColor: 'rgba(0, 145, 168, 0.09)',
@@ -470,7 +506,7 @@ const styles = StyleSheet.create({
   wordmark: { color: colors.link, fontSize: 16, fontWeight: '700', letterSpacing: 2, textTransform: 'uppercase' },
   card: {
     width: '100%', maxWidth: 430, padding: 18, gap: 18, borderRadius: 22, borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.90)', backgroundColor: 'rgba(255, 255, 255, 0.91)',
+    borderColor: colors.line, backgroundColor: colors.surface,
     boxShadow: '0 20px 36px rgba(41, 58, 85, 0.11)',
   },
   intro: { gap: 3 },
@@ -499,8 +535,8 @@ const styles = StyleSheet.create({
     minHeight: 46, justifyContent: 'center', alignItems: 'center',
     borderRadius: 14, backgroundColor: colors.navy, padding: 10,
   },
-  disabledButton: { backgroundColor: '#EEF0F1' },
+  disabledButton: { backgroundColor: colors.canvas },
   pressed: { opacity: 0.78 },
-  buttonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  disabledButtonText: { color: '#5D6976' },
+  buttonText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
+  disabledButtonText: { color: colors.muted },
 });

@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -7,10 +7,36 @@ import { EdgeBackModal } from './EdgeBack';
 import { ApiError, request } from './api';
 import { downloadScript, useEmbeddedDownloads } from './embeddedDownloads';
 import { colors } from './theme';
+import { useWorkspaceTheme } from './WorkspaceAppearance';
 import type { AuthorizedRequest } from './workspace';
 import type { EmbeddedWorkspaceKey } from './workspaceSections';
 
 type ModuleLaunch = { origin: string; source: { uri: string; method: 'POST'; headers: { Authorization: string } } };
+
+function appearanceScript(scheme: 'light' | 'dark', home: boolean) {
+  return `(function () {
+    window.__workspaceNativeScheme = ${JSON.stringify(scheme)};
+    function apply() {
+      var root = document.documentElement;
+      var scheme = window.__workspaceNativeScheme;
+      if (root.dataset.colorTheme !== scheme) root.dataset.colorTheme = scheme;
+      root.style.colorScheme = scheme;
+      root.style.backgroundColor = scheme === 'dark' ? '#101115' : '';
+      if (${home} && !document.getElementById('workspace-native-workday')) {
+        var style = document.createElement('style');
+        style.id = 'workspace-native-workday';
+        style.textContent = '.embedded-workday-control { display: none !important; }';
+        root.appendChild(style);
+      }
+      if (!window.__workspaceNativeThemeObserver) {
+        window.__workspaceNativeThemeObserver = new MutationObserver(apply);
+        window.__workspaceNativeThemeObserver.observe(root, { attributes: true, attributeFilter: ['data-color-theme'] });
+      }
+    }
+    if (document.documentElement) apply();
+    else document.addEventListener('DOMContentLoaded', apply, { once: true });
+  })(); true;`;
+}
 
 function urlOrigin(value: string) {
   try { return new URL(value).origin; } catch { return null; }
@@ -53,6 +79,9 @@ export default function WorkspaceWebScreen({ visible = true, backLabel, onClose,
 }
 
 export function WorkspaceWebContent({ section, entityId, prepareDisabled = false, request: authorize, onSignOut }: WebContentProps) {
+  const { scheme } = useWorkspaceTheme();
+  const webView = useRef<WebView<unknown>>(null);
+  const appearance = appearanceScript(scheme, section.key === 'home');
   const [attempt, setAttempt] = useState(0);
   const [startedAttempt, setStartedAttempt] = useState<number>();
   const [popupUrl, setPopupUrl] = useState<string>();
@@ -60,6 +89,7 @@ export function WorkspaceWebContent({ section, entityId, prepareDisabled = false
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const downloads = useEmbeddedDownloads();
+  useEffect(() => { webView.current?.injectJavaScript(appearance); }, [appearance]);
 
   const prepare = useEffectEvent(() => authorize<ModuleLaunch>(async (origin, token) => {
     await request(origin, '/auth/me', { headers: { Authorization: 'Bearer ' + token } }, async () => undefined);
@@ -104,11 +134,12 @@ export function WorkspaceWebContent({ section, entityId, prepareDisabled = false
         <Pressable accessibilityRole="button" onPress={() => setAttempt(value => value + 1)} style={styles.retry}>
           <Text style={styles.retryText}>Повторить</Text>
         </Pressable>
-      </View> : launch ? <WebView key={attempt} source={popupUrl ? { uri: popupUrl } : launch.source}
+      </View> : launch ? <WebView key={attempt} ref={webView} source={popupUrl ? { uri: popupUrl } : launch.source}
         originWhitelist={['*']} incognito sharedCookiesEnabled={false} cacheEnabled={false}
         allowsLinkPreview={false} allowsInlineMediaPlayback javaScriptCanOpenWindowsAutomatically={false}
         allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
-        injectedJavaScriptBeforeContentLoaded={downloadScript} injectedJavaScriptBeforeContentLoadedForMainFrameOnly
+        injectedJavaScriptBeforeContentLoaded={downloadScript + '\n' + appearance} injectedJavaScriptBeforeContentLoadedForMainFrameOnly
+        onLoadEnd={() => webView.current?.injectJavaScript(appearance)}
         onMessage={({ nativeEvent }) => {
           if (urlOrigin(nativeEvent.url) !== launch.origin) return;
           if (section.key === 'settings' && nativeEvent.data === 'workspace:sign-out') {

@@ -71,8 +71,13 @@ export function getWorkspaceNavigation(workspace: Workspace | null): WorkspaceNa
   })).filter(group => group.items.length > 0);
 }
 
-function searchText(value: string) {
+export function searchText(value: string) {
   return value.trim().toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
+}
+
+export function getDockHome(workspace: Workspace | null): 'teamOverview' | 'home' | undefined {
+  if (workspace?.teamOverview && workspace.account?.teamHome) return 'teamOverview';
+  if (workspace?.additionalSections.some(item => item.key === 'home')) return 'home';
 }
 
 export function searchWorkspaceNavigation(groups: readonly WorkspaceNavigationGroup[], query: string) {
