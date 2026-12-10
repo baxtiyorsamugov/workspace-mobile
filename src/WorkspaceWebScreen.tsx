@@ -27,12 +27,34 @@ function externalServiceLink(section: string, value: string) {
   } catch { return false; }
 }
 
-export default function WorkspaceWebScreen({ section, entityId, visible = true, backLabel, request: authorize, onClose, onDismiss, onSignOut }: {
-  section: { key: EmbeddedWorkspaceKey; title: string }; entityId?: string; visible?: boolean; backLabel: string;
-  request: AuthorizedRequest; onClose: () => void; onDismiss?: () => void; onSignOut: () => void;
+type WebContentProps = {
+  section: { key: EmbeddedWorkspaceKey; title: string };
+  entityId?: string;
+  prepareDisabled?: boolean;
+  request: AuthorizedRequest;
+  onSignOut: () => void;
+};
+
+export default function WorkspaceWebScreen({ visible = true, backLabel, onClose, onDismiss, ...content }: WebContentProps & {
+  visible?: boolean; backLabel: string; onClose: () => void; onDismiss?: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  return <EdgeBackModal visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
+    <View accessibilityViewIsModal style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onClose} style={styles.back}>
+          <SymbolView name="chevron.left" size={18} tintColor={colors.link} />
+        </Pressable>
+        <Text accessibilityRole="header" style={styles.title}>{content.section.title}</Text>
+      </View>
+      <WorkspaceWebContent {...content} />
+    </View>
+  </EdgeBackModal>;
+}
+
+export function WorkspaceWebContent({ section, entityId, prepareDisabled = false, request: authorize, onSignOut }: WebContentProps) {
   const [attempt, setAttempt] = useState(0);
+  const [startedAttempt, setStartedAttempt] = useState<number>();
   const [popupUrl, setPopupUrl] = useState<string>();
   const [launch, setLaunch] = useState<ModuleLaunch | null>(null);
   const [error, setError] = useState('');
@@ -50,6 +72,11 @@ export default function WorkspaceWebScreen({ section, entityId, visible = true, 
   }));
 
   useEffect(() => {
+    if (!prepareDisabled) setStartedAttempt(attempt);
+  }, [attempt, prepareDisabled]);
+
+  useEffect(() => {
+    if (startedAttempt === undefined) return;
     let current = true;
     setLaunch(null);
     setPopupUrl(undefined);
@@ -62,7 +89,7 @@ export default function WorkspaceWebScreen({ section, entityId, visible = true, 
         : 'Не удалось открыть раздел. Проверьте подключение и попробуйте ещё раз.');
     });
     return () => { current = false; };
-  }, [attempt]);
+  }, [startedAttempt]);
 
   function openExternal(url: string) {
     if (!externalServiceLink(section.key, url)) return false;
@@ -70,14 +97,7 @@ export default function WorkspaceWebScreen({ section, entityId, visible = true, 
     return true;
   }
 
-  return <EdgeBackModal visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
-    <View accessibilityViewIsModal style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onClose} style={styles.back}>
-          <SymbolView name="chevron.left" size={18} tintColor={colors.link} />
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.title}>{section.title}</Text>
-      </View>
+  return <View style={styles.screen}>
       {!!(notice || downloads.error) && !error && <Text accessibilityRole="alert" style={styles.notice}>{notice || downloads.error}</Text>}
       {error ? <View style={styles.status}>
         <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
@@ -122,10 +142,11 @@ export default function WorkspaceWebScreen({ section, entityId, visible = true, 
         }}
         onError={() => setError('Не удалось загрузить раздел. Проверьте соединение.')}
         onContentProcessDidTerminate={() => setError('Раздел был закрыт системой. Откройте его снова.')}
-        startInLoadingState renderLoading={() => <View style={styles.status}><ActivityIndicator accessibilityLabel="Загрузка раздела" color={colors.link} /></View>}
+        startInLoadingState renderLoading={() => <View style={[styles.status, StyleSheet.absoluteFill, styles.webLoading]}>
+          <ActivityIndicator accessibilityLabel="Загрузка раздела" color={colors.link} />
+        </View>}
       /> : <View style={styles.status}><ActivityIndicator accessibilityLabel="Подключение к Workspace" color={colors.link} /></View>}
-    </View>
-  </EdgeBackModal>;
+  </View>;
 }
 
 const styles = StyleSheet.create({
@@ -134,6 +155,7 @@ const styles = StyleSheet.create({
   back: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
   title: { color: colors.navy, fontSize: 18, fontWeight: '700', flex: 1 },
   status: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, padding: 20 },
+  webLoading: { backgroundColor: colors.canvas },
   notice: { color: colors.error, paddingHorizontal: 14, paddingVertical: 6 },
   error: { color: colors.error, fontSize: 15, textAlign: 'center' },
   retry: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.selected },

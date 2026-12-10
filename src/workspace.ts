@@ -1,4 +1,3 @@
-import { aiModules, type AiModule } from './aiModules';
 import { request } from './api';
 import { readCreationPeople, type CreationPerson } from './CreationFields';
 import { paymentEvents, type PaymentCreator } from './paymentCreation';
@@ -8,7 +7,7 @@ import { readNotifications, type WorkspaceNotification } from './notifications';
 import { readPayments, type Payment } from './payments';
 import type { ProjectAccess } from './projects';
 import { readTasks, type Task, type TaskViewer } from './tasks';
-import { workspaceSections, type WorkspaceSection } from './workspaceSections';
+import { aiModules, workspaceSections, type AiModule, type WorkspaceSection } from './workspaceSections';
 
 export type PaymentHistoryContext = {
   people: ReadonlyMap<string, string>;
