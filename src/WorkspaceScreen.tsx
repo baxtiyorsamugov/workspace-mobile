@@ -393,7 +393,7 @@ export default function WorkspaceScreen({
   return (
     <FullWorkspaceRecordContext.Provider value={fullRecord}>
     <WorkspaceBack style={styles.screen} onBack={goBack}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={menuOpen ? 'light-content' : 'dark-content'} animated />
       <View style={[styles.toolbar, { paddingTop: insets.top + 6 }]}>
         <View style={styles.toolbarLeading}>
           <Pressable accessibilityRole="button" accessibilityLabel="Открыть меню"
@@ -441,8 +441,10 @@ export default function WorkspaceScreen({
         }} />}
       {embeddedSection ? (
         <View style={[styles.embedded, { paddingBottom: insets.bottom }]}>
-          <WorkspaceWebContent key={embeddedSection.key + ':' + embeddedRevision} section={embeddedSection}
-            prepareDisabled={actionsDisabled} request={readDetails} onSignOut={onSignOut} />
+          {!fullWebSection && (
+            <WorkspaceWebContent key={embeddedSection.key + ':' + embeddedRevision} section={embeddedSection}
+              prepareDisabled={actionsDisabled} request={readDetails} onSignOut={onSignOut} />
+          )}
         </View>
       ) : active?.key === 'teamOverview' && workspace?.teamOverview ? (
         <TeamOverviewScreen identity={workspace.teamOverview} tasks={workspace.tasks}

@@ -1,7 +1,8 @@
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  AccessibilityInfo, Animated, Easing, Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView,
+  StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EdgeBackModal } from './EdgeBack';
@@ -32,38 +33,80 @@ export default function WorkspaceSidebar({
   onOpen, onClose, onDismiss, onSignOut,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const panelWidth = Math.min(width * 0.88, 388);
   const [query, setQuery] = useState('');
+  const [progress] = useState(() => new Animated.Value(0));
+  const reduceMotion = useRef(false);
+  const closing = useRef(false);
   const filtered = searchWorkspaceNavigation(groups, query);
 
-  function dismiss() {
-    Keyboard.dismiss();
-    onClose();
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
+      if (mounted) reduceMotion.current = enabled;
+    }).catch(() => undefined);
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', enabled => {
+      reduceMotion.current = enabled;
+    });
+    return () => {
+      mounted = false;
+      subscription.remove();
+      progress.stopAnimation();
+    };
+  }, [progress]);
+
+  function animate(open: boolean, onDone?: () => void) {
+    const toValue = open ? 1 : 0;
+    if (reduceMotion.current) {
+      progress.setValue(toValue);
+      onDone?.();
+      return;
+    }
+    Animated.timing(progress, {
+      toValue,
+      duration: open ? 245 : 190,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => { if (finished) onDone?.(); });
   }
 
-  return <EdgeBackModal visible={visible} transparent animationType="fade" onRequestClose={dismiss} onDismiss={() => {
+  function dismiss(after: () => void = onClose) {
+    if (closing.current) return;
+    closing.current = true;
+    Keyboard.dismiss();
+    animate(false, after);
+  }
+
+  return <EdgeBackModal visible={visible} transparent animationType="none" onRequestClose={() => dismiss()} onShow={() => {
+    closing.current = false;
+    animate(true);
+  }} onDismiss={() => {
     setQuery('');
     onDismiss();
   }}>
     <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
-      <Pressable accessible={false} onPress={dismiss} style={StyleSheet.absoluteFill} />
-      <View accessibilityViewIsModal style={[styles.panel, {
-        marginTop: insets.top + 4, marginBottom: insets.bottom + 4, marginLeft: Math.max(8, insets.left),
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]} />
+      <Pressable accessible={false} onPress={() => dismiss()} style={StyleSheet.absoluteFill} />
+      <Animated.View accessibilityViewIsModal style={[styles.panel, {
+        width: panelWidth,
+        transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-panelWidth, 0] }) }],
       }]}>
-        <View style={styles.header}>
+        <View style={[styles.header, { paddingTop: insets.top + 10, paddingLeft: insets.left + 16 }]}>
           <Image source={require('./assets/yuksalish-logo-white.png')} accessible accessibilityLabel="Yuksalish Workspace"
             resizeMode="contain" style={styles.logo} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Закрыть меню" onPress={dismiss}
+          <Pressable accessibilityRole="button" accessibilityLabel="Закрыть меню" onPress={() => dismiss()}
             style={({ pressed }) => [styles.close, pressed && styles.closePressed]}>
             <SymbolView name="xmark" size={16} weight="semibold" tintColor={colors.surface} accessible={false} />
           </Pressable>
         </View>
-        <View style={styles.search}>
+        <View style={[styles.search, { marginLeft: insets.left + 14 }]}>
           <SymbolView name="magnifyingglass" size={17} tintColor={colors.muted} accessible={false} />
           <TextInput accessibilityLabel="Поиск разделов" placeholder="Найти раздел" placeholderTextColor={colors.muted}
             value={query} onChangeText={setQuery} autoCorrect={false} returnKeyType="search"
             clearButtonMode="while-editing" style={styles.searchInput} />
         </View>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.sections}
+        <ScrollView style={styles.scroll} contentContainerStyle={[styles.sections, { paddingLeft: insets.left + 10 }]}
           keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           {filtered.map(group => <View key={group.title} style={styles.group}>
             <Text accessibilityRole="header" style={styles.groupTitle}>{group.title}</Text>
@@ -72,7 +115,7 @@ export default function WorkspaceSidebar({
               const badge = item.kind === 'notifications' ? unread : 0;
               return <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected }}
                 accessibilityLabel={badge ? item.title + ', непрочитанных: ' + badge : item.title}
-                onPress={() => { Keyboard.dismiss(); onOpen(item); }}
+                onPress={() => dismiss(() => onOpen(item))}
                 style={({ pressed }) => [styles.row, selected && styles.selectedRow, pressed && styles.pressed]}>
                 <View style={[styles.icon, selected && styles.selectedIcon]}>
                   <SymbolView name={item.icon} size={18} tintColor={selected ? colors.link : colors.muted} accessible={false} />
@@ -87,7 +130,7 @@ export default function WorkspaceSidebar({
             {query.trim() ? 'Разделы не найдены.' : 'Доступные разделы появятся после загрузки.'}
           </Text>}
         </ScrollView>
-        <View style={styles.footer}>
+        <View style={[styles.footer, { paddingBottom: insets.bottom + 9, paddingLeft: insets.left + 14 }]}>
           {!!signOutError && <Text accessibilityRole="alert" style={styles.error}>{signOutError}</Text>}
           <View style={styles.profile}>
             <View style={styles.avatar} accessible={false}><Text style={styles.initials}>{initials}</Text></View>
@@ -103,15 +146,17 @@ export default function WorkspaceSidebar({
             </Pressable>
           </View>
         </View>
-      </View>
+      </Animated.View>
     </KeyboardAvoidingView>
   </EdgeBackModal>;
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(14, 31, 48, 0.48)' },
+  overlay: { flex: 1 },
+  scrim: { backgroundColor: 'rgba(14, 31, 48, 0.58)' },
   panel: {
-    flex: 1, width: '88%', maxWidth: 388, backgroundColor: colors.surface, borderRadius: 24, overflow: 'hidden',
+    flex: 1, backgroundColor: colors.surface,
+    shadowColor: '#142533', shadowOffset: { width: 6, height: 0 }, shadowOpacity: 0.18, shadowRadius: 16,
   },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
