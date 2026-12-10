@@ -183,7 +183,8 @@ export default function WorkspaceProfile({
           <View style={styles.card}>
             <Text accessibilityRole="header" style={styles.rowTitle}>Тема</Text>
             <View style={styles.themeOptions}>{themes.map(option => <Pressable
-              key={option.key} accessibilityRole="button" accessibilityState={{ selected: theme.preference === option.key }}
+              key={option.key} accessibilityRole="button" accessibilityLabel={option.title}
+              accessibilityState={{ selected: theme.preference === option.key }}
               onPress={() => theme.change(option.key)} style={[styles.themeOption, theme.preference === option.key && styles.pressed]}>
               <SymbolView name={option.icon} size={16} tintColor={colors.link} accessible={false} />
               <Text style={styles.themeName}>{option.title}</Text>
