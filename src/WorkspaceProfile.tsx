@@ -201,7 +201,8 @@ export default function WorkspaceProfile({
       </ScrollView>
       {page === 'profile' && <View style={[styles.footer, { paddingBottom: insets.bottom + 8, paddingRight: insets.right + 14 }]}>
         {!!signOutError && <Text accessibilityRole="alert" style={styles.error}>{signOutError}</Text>}
-        <Pressable accessibilityRole="button" disabled={disabled} onPress={onSignOut} style={styles.signOut}>
+        <Pressable accessibilityRole="button" accessibilityLabel={signingOut ? 'Выход…' : 'Выйти'}
+          accessibilityState={{ disabled, busy: signingOut }} disabled={disabled} onPress={onSignOut} style={styles.signOut}>
           <SymbolView name="rectangle.portrait.and.arrow.right" size={18} tintColor={colors.error} accessible={false} />
           <Text style={styles.error}>{signingOut ? 'Выход…' : 'Выйти'}</Text>
         </Pressable>
