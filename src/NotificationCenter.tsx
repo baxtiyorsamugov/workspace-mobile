@@ -179,14 +179,14 @@ export default function NotificationCenter({
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
-  sheet: { flex: 1, backgroundColor: '#EDF4F5' },
+  sheet: { flex: 1, backgroundColor: colors.canvas },
   header: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 6 },
   headline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { color: colors.navy, fontSize: 25, fontWeight: '700', flexShrink: 1 },
   expandedActions: { alignSelf: 'flex-start' },
   readAll: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   link: { color: colors.link, fontSize: 14, fontWeight: '600' },
-  tabs: { flexDirection: 'row', gap: 4, padding: 4, backgroundColor: '#DCEBEC', borderRadius: 12 },
+  tabs: { flexDirection: 'row', gap: 4, padding: 4, backgroundColor: colors.selected, borderRadius: 12 },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
   wrappingTabs: { flexWrap: 'wrap' },
   wrappingTab: { flex: 0, flexGrow: 1, paddingHorizontal: 9 },

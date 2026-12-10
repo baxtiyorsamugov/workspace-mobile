@@ -28,6 +28,7 @@ export type Workspace = {
   employees?: true;
   additionalSections: readonly WorkspaceSection[];
   notifications: readonly WorkspaceNotification[];
+  account?: { jobTitle?: string; teamHome: boolean; adminMode?: boolean };
   paymentHistory?: PaymentHistoryContext;
   projectAccess?: ProjectAccess;
 };
@@ -40,6 +41,12 @@ type ModuleAccess = {
 };
 
 type Labelled = { id: string; label: string };
+
+const leadershipPositions = [
+  '"Yuksalish" harakati raisi, Qonunchilik palatasi qo\'mita raisi',
+  'Rais birinchi o‘rinbosari – ijrochi direktor',
+  'Rais o‘rinbosari',
+].map(title => title.toLowerCase());
 
 function workspacePeople(value: unknown): ReadonlyMap<string, string> {
   const people = new Map<string, string>();
@@ -81,9 +88,15 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
     const people = workspacePeople(data.people);
     const feed = moduleAccess.find(entry => entry?.moduleKey === 'feed')?.permissions;
     const user = data.currentUser;
+    const jobTitle = typeof user?.jobTitle === 'string' ? user.jobTitle : undefined;
 
     return {
       teamOverview: canView('team_overview') && typeof user?.id === 'string' ? { userId: user.id } : undefined,
+      account: user ? {
+        jobTitle,
+        teamHome: user.role === 'manager' || leadershipPositions.includes(jobTitle?.trim().toLowerCase() ?? ''),
+        adminMode: typeof user.adminModeEnabled === 'boolean' ? user.adminModeEnabled : undefined,
+      } : undefined,
       tasks: canView('tasks') ? readTasks(data.tasks) : null,
       taskViewer: typeof user?.id === 'string' && user.id ? {
         id: user.id,

@@ -4,9 +4,14 @@ import { ActivityIndicator, FlatList, Pressable, StatusBar, StyleSheet, Text, Te
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WorkspaceBack } from './EdgeBack';
 import WorkspaceSidebar from './WorkspaceSidebar';
+import WorkspaceDock from './WorkspaceDock';
+import WorkspaceProfile from './WorkspaceProfile';
+import WorkspaceSearch, { type SearchTarget } from './WorkspaceSearch';
+import { WorkdayButton, WorkspaceAvatar, WorkspaceBell } from './WorkspaceToolbarActions';
+import { useWorkspaceTheme } from './WorkspaceAppearance';
 import WorkspaceWebScreen, { WorkspaceWebContent } from './WorkspaceWebScreen';
 import {
-  getWorkspaceNavigation, type FullWorkspaceSectionKey, type WorkspaceDestination, type WorkspaceNavigationItem,
+  getDockHome, getWorkspaceNavigation, type FullWorkspaceSectionKey, type WorkspaceDestination, type WorkspaceNavigationItem,
 } from './workspaceSections';
 import { ApiError } from './api';
 import { CreationButton } from './CreationFields';
@@ -28,7 +33,7 @@ import { PaymentProgress, TaskProgress, taskStatusLabels } from './ProgressSecti
 import ProjectHubScreen from './ProjectHubScreen';
 import type { Task } from './tasks';
 import TeamOverviewScreen from './TeamOverviewScreen';
-import { colors } from './theme';
+import { colors, themedColor } from './theme';
 import type { AuthorizedRequest, PaymentHistoryContext, Workspace } from './workspace';
 import type { WorkspaceSnapshot } from './workspaceEvents';
 
@@ -43,6 +48,7 @@ type Props = {
   signOutError: string;
   onRefresh: () => void;
   onSignOut: () => void;
+  onAdminMode: (enabled: boolean) => Promise<void>;
   onChatUpdate: (id: string, patch: ChatUpdate) => void;
   onTaskUpdate: (task: Task) => void;
   onFeedUpdate: (post: FeedPost) => void;
@@ -134,13 +140,17 @@ function Status({ label }: { label: string }) {
 
 export default function WorkspaceScreen({
   profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError,
-  onRefresh, onSignOut, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
+  onRefresh, onSignOut, onAdminMode, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
-  const inlineFullActions = fontScale < 1.5;
+  const { fontScale, width } = useWindowDimensions();
+  const { scheme } = useWorkspaceTheme();
+  const inlineTitle = fontScale < 1.3 && width >= 375;
   const list = useRef<FlatList<RecordItem>>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchTarget = useRef<SearchTarget | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [openingMenuNotifications, setOpeningMenuNotifications] = useState(false);
   const [openingFullNotifications, setOpeningFullNotifications] = useState(false);
@@ -167,7 +177,8 @@ export default function WorkspaceScreen({
   >(null);
   const navigation = getWorkspaceNavigation(workspace);
   const available = navigation.flatMap(group => group.items).filter(item => item.kind !== 'notifications');
-  const active = available.find(({ key }) => key === activeKey) ?? available[0];
+  const home = getDockHome(workspace);
+  const active = available.find(({ key }) => key === (activeKey ?? home)) ?? available[0];
   const embeddedSection = active?.kind === 'web' || active?.kind === 'ai' ? active : undefined;
   const recordsSection = active?.key === 'tasks' || active?.key === 'payments' ? active.key : undefined;
   const archiveMode = recordsSection === 'payments' && paymentMode !== 'active' ? paymentMode : null;
@@ -199,9 +210,9 @@ export default function WorkspaceScreen({
       (needsAction(item) || item.priority === 'urgent' || item.priority === 'attention') &&
       !(item.section === 'messenger' && active?.key === 'messenger'));
     for (const item of notifications) seen.add(item.id);
-    if (next && !notificationsOpen && !menuOpen) setBanner(next);
+    if (next && !notificationsOpen && !menuOpen && !profileOpen && !searchOpen) setBanner(next);
     else setBanner(current => current && notifications.some(item => item.id === current.id && !item.readAt) ? current : null);
-  }, [notifications, notificationsOpen, menuOpen, active?.key]);
+  }, [notifications, notificationsOpen, menuOpen, profileOpen, searchOpen, active?.key]);
 
   useEffect(() => {
     if (!banner) return;
@@ -327,6 +338,30 @@ export default function WorkspaceScreen({
     showNotifications();
   }
 
+  function finishClosingSearch() {
+    const target = searchTarget.current;
+    searchTarget.current = null;
+    if (!target) return;
+    if (target.kind === 'section') {
+      if (target.item.kind === 'notifications') showNotifications();
+      else openSidebarItem(target.item);
+      return;
+    }
+    if (target.kind === 'task') {
+      if (!workspace?.tasks?.some(item => item.id === target.id)) return;
+      changeSection('tasks');
+      setSelection({ section: 'tasks', id: target.id });
+    } else if (workspace?.messenger?.chats.some(item => item.id === target.id)) {
+      changeSection('messenger');
+      setChatTarget({ id: target.id });
+    }
+  }
+
+  function openProfileSection(key: 'assistant' | 'settings' | 'support') {
+    setProfileOpen(false);
+    if (available.some(section => section.key === key)) changeSection(key);
+  }
+
   function openFullSection() {
     if (!fullSection) return;
     const record = fullRecord.current;
@@ -393,39 +428,30 @@ export default function WorkspaceScreen({
   return (
     <FullWorkspaceRecordContext.Provider value={fullRecord}>
     <WorkspaceBack style={styles.screen} onBack={goBack}>
-      <StatusBar barStyle={menuOpen ? 'light-content' : 'dark-content'} animated />
+      <StatusBar barStyle={menuOpen || scheme === 'dark' ? 'light-content' : 'dark-content'} animated />
       <View style={[styles.toolbar, { paddingTop: insets.top + 6 }]}>
         <View style={styles.toolbarLeading}>
           <Pressable accessibilityRole="button" accessibilityLabel="Открыть меню"
             accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(true)} style={styles.iconButton}>
             <SymbolView name="line.3.horizontal" size={21} tintColor={colors.navy} />
           </Pressable>
-          {embeddedSection && <Text accessibilityRole="header" numberOfLines={inlineFullActions ? 2 : undefined}
+          {embeddedSection && inlineTitle && <Text accessibilityRole="header" numberOfLines={2}
             style={styles.toolbarTitle}>{embeddedSection.title}</Text>}
-          {fullSection && inlineFullActions && <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />}
         </View>
         <View style={styles.toolbarActions}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Обновить"
-            accessibilityState={{ disabled: actionsDisabled }} disabled={actionsDisabled} onPress={refresh}
-            style={[styles.iconButton, actionsDisabled && styles.disabled]}>
-            <SymbolView name="arrow.clockwise" size={20} tintColor={colors.navy} />
-          </Pressable>
-          <Pressable accessibilityRole="button"
-            accessibilityLabel={unread ? 'Уведомления, непрочитанных: ' + unread : 'Уведомления'}
-            onPress={showNotifications} style={styles.iconButton}>
-            <SymbolView name={unread ? 'bell.fill' : 'bell'} size={21} tintColor={colors.navy} />
-            {unread > 0 && <Text accessible={false} style={styles.notificationBadge}>{unread > 99 ? '99+' : unread}</Text>}
-          </Pressable>
+          <WorkspaceBell unread={unread} latestUnread={notifications?.find(item => !item.readAt)?.id} onOpen={showNotifications} />
+          <WorkdayButton ready={Boolean(workspace)} disabled={actionsDisabled} request={readDetails} onChange={onRefresh} />
           <Pressable accessibilityRole="button" accessibilityLabel={profile.name + ', меню профиля'}
-            onPress={() => setMenuOpen(true)} style={styles.iconButton}>
-            <Text style={styles.avatar}>{initials || '•'}</Text>
+            accessibilityState={{ expanded: profileOpen }} onPress={() => setProfileOpen(true)} style={styles.iconButton}>
+            <WorkspaceAvatar initials={initials} />
           </Pressable>
         </View>
       </View>
-      {fullSection && !inlineFullActions && <View style={styles.expandedActions}>
+      {embeddedSection && !inlineTitle && <Text accessibilityRole="header" style={styles.separateTitle}>{embeddedSection.title}</Text>}
+      {fullSection && <View style={styles.expandedActions}>
         <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />
       </View>}
-      {banner && !notificationsOpen && !menuOpen && (
+      {banner && !notificationsOpen && !menuOpen && !profileOpen && !searchOpen && (
         <NotificationBanner item={banner} onOpen={showNotifications} onDismiss={() => setBanner(null)} />
       )}
       {creatingPayment && workspace?.paymentCreator && <PaymentCreateForm
@@ -439,8 +465,9 @@ export default function WorkspaceScreen({
           list.current?.scrollToOffset({ offset: 0, animated: false });
           setSelection({ section: 'payments', id: payment.id, summary: payment });
         }} />}
+      <View style={styles.stage}>
       {embeddedSection ? (
-        <View style={[styles.embedded, { paddingBottom: insets.bottom }]}>
+        <View style={styles.embedded}>
           {!fullWebSection && (
             <WorkspaceWebContent key={embeddedSection.key + ':' + embeddedRevision} section={embeddedSection}
               prepareDisabled={actionsDisabled} request={readDetails} onSignOut={onSignOut} />
@@ -460,7 +487,7 @@ export default function WorkspaceScreen({
       ) : active?.key === 'messenger' && workspace?.messenger ? (
         <MessengerScreen messenger={workspace.messenger} disabled={actionsDisabled} refreshing={loading}
           request={readDetails} refresh={onRefresh} onChatUpdate={onChatUpdate} error={workspaceError || signOutError}
-          liveUpdate={liveUpdate} target={chatTarget} covered={notificationsOpen || menuOpen || Boolean(fullWebSection)} />
+          liveUpdate={liveUpdate} target={chatTarget} covered={notificationsOpen || menuOpen || profileOpen || searchOpen || Boolean(fullWebSection)} />
       ) : active?.key === 'grants' && workspace?.grants ? (
         <GrantsScreen people={workspace.grants.people} creators={workspace.grants.creators} disabled={actionsDisabled}
           request={readDetails} workspaceError={workspaceError || signOutError} />
@@ -605,10 +632,24 @@ export default function WorkspaceScreen({
           </Pressable>
         ) : undefined}
       />}
+      </View>
+      <WorkspaceDock home={home} homeSelected={Boolean(home && active?.key === home)} messengerSelected={active?.key === 'messenger'}
+        messengerEnabled={Boolean(workspace?.messenger)} onHome={() => { if (home) changeSection(home); }}
+        onSearch={() => setSearchOpen(true)} onMessenger={() => { changeSection('messenger'); setChatTarget({ id: null }); }}
+        onProfile={() => setProfileOpen(true)} />
       <WorkspaceSidebar visible={menuOpen} groups={navigation} activeKey={active?.key}
         profile={profile} initials={initials || '•'} unread={unread}
         signingOut={signingOut} signOutDisabled={actionsDisabled} signOutError={signOutError}
+        onRefresh={refresh} refreshDisabled={actionsDisabled}
         onOpen={openSidebarItem} onClose={() => setMenuOpen(false)} onDismiss={finishClosingMenu} onSignOut={onSignOut} />
+      <WorkspaceProfile visible={profileOpen} profile={profile} initials={initials}
+        jobTitle={workspace?.account?.jobTitle} adminMode={workspace?.account?.adminMode}
+        canAssist={available.some(item => item.key === 'assistant')} canSettings={available.some(item => item.key === 'settings')}
+        canSupport={available.some(item => item.key === 'support')} request={readDetails} disabled={actionsDisabled}
+        signingOut={signingOut} signOutError={signOutError} onClose={() => setProfileOpen(false)}
+        onSignOut={onSignOut} onAdminMode={onAdminMode} onOpen={openProfileSection} />
+      <WorkspaceSearch visible={searchOpen} workspace={workspace} groups={navigation} onClose={() => setSearchOpen(false)}
+        onDismiss={finishClosingSearch} onSelect={target => { searchTarget.current = target; setSearchOpen(false); }} />
       {(notificationsOpen || openingFullNotifications || webDestination?.key === 'notifications') && (
         <NotificationCenter visible={notificationsOpen} items={notifications ?? []}
           refreshing={loading} disabled={actionsDisabled} onClose={() => setNotificationsOpen(false)}
@@ -626,31 +667,29 @@ export default function WorkspaceScreen({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#E7F1F0' },
+  screen: { flex: 1, backgroundColor: themedColor('#E7F1F0', '#111C27') },
   toolbar: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-    paddingHorizontal: 12, paddingBottom: 8,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 3,
+    paddingHorizontal: 9, paddingBottom: 5,
   },
   toolbarLeading: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   toolbarTitle: { flex: 1, color: colors.navy, fontSize: 18, fontWeight: '700' },
+  separateTitle: { color: colors.navy, fontSize: 18, fontWeight: '700', paddingHorizontal: 17, paddingBottom: 6 },
   expandedActions: { alignSelf: 'flex-start', marginHorizontal: 16 },
-  toolbarActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  toolbarActions: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   iconButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  notificationBadge: {
-    position: 'absolute', top: 0, right: 0, minWidth: 18, paddingHorizontal: 4, paddingVertical: 2, borderRadius: 9,
-    color: colors.surface, backgroundColor: colors.link, fontSize: 11, fontWeight: '700', textAlign: 'center',
-  },
+  stage: { flex: 1 },
   content: { flexGrow: 1, paddingHorizontal: 10, paddingTop: 4 },
   embedded: { flex: 1, backgroundColor: colors.canvas },
   header: { gap: 8, marginBottom: 8 },
-  heading: { backgroundColor: '#FCFDFD', borderRadius: 16, padding: 12, gap: 6 },
+  heading: { backgroundColor: colors.surface, borderRadius: 16, padding: 12, gap: 6 },
   title: { color: colors.navy, fontSize: 23, fontWeight: '700' },
   sectionHeading: { alignSelf: 'flex-start', gap: 7, paddingHorizontal: 9, paddingTop: 5, paddingBottom: 3 },
   sectionTitle: { color: colors.navy, fontSize: 19, fontWeight: '600' },
   sectionUnderline: { width: '100%', height: 3, backgroundColor: colors.turquoise, borderRadius: 2 },
   search: {
     flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, minHeight: 44,
-    borderWidth: 1, borderColor: '#C8DFE2', borderRadius: 24, backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: colors.line, borderRadius: 24, backgroundColor: colors.surface,
   },
   searchInput: { flex: 1, minHeight: 44, color: colors.navy, fontSize: 16 },
   taskTitle: { color: colors.link, fontSize: 16, fontWeight: '700' },
@@ -661,17 +700,17 @@ const styles = StyleSheet.create({
   fieldLabel: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   modeControl: {
     flexDirection: 'row', alignItems: 'stretch', gap: 3, padding: 3,
-    backgroundColor: '#DCEBEC', borderRadius: 12,
+    backgroundColor: colors.selected, borderRadius: 12,
   },
   modeButton: { flex: 1, justifyContent: 'center', minHeight: 44, paddingHorizontal: 4, borderRadius: 9 },
   modeText: { color: colors.navy, fontSize: 12, textAlign: 'center', fontWeight: '600' },
   modeSelected: { backgroundColor: colors.surface },
   modeSelectedText: { color: colors.link },
   loadMore: { alignSelf: 'center', justifyContent: 'center', minHeight: 44, marginTop: 8, paddingHorizontal: 12 },
-  amount: { color: '#183E59', fontSize: 19, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  detailAmount: { color: '#183E59', fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  amount: { color: colors.navy, fontSize: 19, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  detailAmount: { color: colors.navy, fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
   detailStack: { gap: 8 },
-  paymentOverview: { backgroundColor: '#E3F1F3', borderRadius: 14, padding: 14, gap: 6 },
+  paymentOverview: { backgroundColor: colors.selected, borderRadius: 14, padding: 14, gap: 6 },
   secondary: { color: colors.muted, fontSize: 13 },
   description: { color: colors.ink, fontSize: 15 },
   status: {
@@ -685,13 +724,9 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.55 },
   error: { color: colors.error, fontSize: 15 },
   card: {
-    backgroundColor: '#FCFDFD', borderRadius: 14, padding: 12, gap: 6,
+    backgroundColor: colors.surface, borderRadius: 14, padding: 12, gap: 6,
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   pressed: { backgroundColor: colors.selected },
   separator: { height: 8 },
-  avatar: {
-    color: colors.navy, backgroundColor: '#CDE8EB', borderRadius: 18,
-    width: 36, height: 36, lineHeight: 36, textAlign: 'center', fontWeight: '700', overflow: 'hidden',
-  },
 });

@@ -1,11 +1,10 @@
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
-  AccessibilityInfo, Animated, Easing, Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView,
-  StyleSheet, Text, TextInput, useWindowDimensions, View,
+  Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EdgeBackModal } from './EdgeBack';
+import { WorkspaceDrawer } from './WorkspaceDrawer';
 import type { Profile } from './auth';
 import { colors } from './theme';
 import {
@@ -22,6 +21,8 @@ type Props = {
   signingOut: boolean;
   signOutDisabled: boolean;
   signOutError: string;
+  onRefresh: () => void;
+  refreshDisabled: boolean;
   onOpen: (item: WorkspaceNavigationItem) => void;
   onClose: () => void;
   onDismiss: () => void;
@@ -30,75 +31,28 @@ type Props = {
 
 export default function WorkspaceSidebar({
   visible, groups, activeKey, profile, initials, unread, signingOut, signOutDisabled, signOutError,
-  onOpen, onClose, onDismiss, onSignOut,
+  onOpen, onClose, onDismiss, onSignOut, onRefresh, refreshDisabled,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const panelWidth = Math.min(width * 0.88, 388);
   const [query, setQuery] = useState('');
-  const [progress] = useState(() => new Animated.Value(0));
-  const reduceMotion = useRef(false);
-  const closing = useRef(false);
   const filtered = searchWorkspaceNavigation(groups, query);
 
-  useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
-      if (mounted) reduceMotion.current = enabled;
-    }).catch(() => undefined);
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', enabled => {
-      reduceMotion.current = enabled;
-    });
-    return () => {
-      mounted = false;
-      subscription.remove();
-      progress.stopAnimation();
-    };
-  }, [progress]);
-
-  function animate(open: boolean, onDone?: () => void) {
-    const toValue = open ? 1 : 0;
-    if (reduceMotion.current) {
-      progress.setValue(toValue);
-      onDone?.();
-      return;
-    }
-    Animated.timing(progress, {
-      toValue,
-      duration: open ? 245 : 190,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start(({ finished }) => { if (finished) onDone?.(); });
-  }
-
-  function dismiss(after: () => void = onClose) {
-    if (closing.current) return;
-    closing.current = true;
-    Keyboard.dismiss();
-    animate(false, after);
-  }
-
-  return <EdgeBackModal visible={visible} transparent animationType="none" onRequestClose={() => dismiss()} onShow={() => {
-    closing.current = false;
-    animate(true);
-  }} onDismiss={() => {
-    setQuery('');
-    onDismiss();
-  }}>
-    <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]} />
-      <Pressable accessible={false} onPress={() => dismiss()} style={StyleSheet.absoluteFill} />
-      <Animated.View accessibilityViewIsModal style={[styles.panel, {
-        width: panelWidth,
-        transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-panelWidth, 0] }) }],
-      }]}>
+  return <WorkspaceDrawer visible={visible} onClose={onClose} onDismiss={() => { setQuery(''); onDismiss(); }}>
+    {dismiss => <>
         <View style={[styles.header, { paddingTop: insets.top + 10, paddingLeft: insets.left + 16 }]}>
           <Image source={require('./assets/yuksalish-logo-white.png')} accessible accessibilityLabel="Yuksalish Workspace"
             resizeMode="contain" style={styles.logo} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Закрыть меню" onPress={() => dismiss()}
-            style={({ pressed }) => [styles.close, pressed && styles.closePressed]}>
-            <SymbolView name="xmark" size={16} weight="semibold" tintColor={colors.surface} accessible={false} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Обновить" disabled={refreshDisabled}
+              onPress={() => dismiss(() => { onClose(); onRefresh(); })}
+              style={({ pressed }) => [styles.close, pressed && styles.closePressed, refreshDisabled && styles.disabled]}>
+              <SymbolView name="arrow.clockwise" size={16} tintColor="#FFFFFF" accessible={false} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Закрыть меню" onPress={() => dismiss()}
+              style={({ pressed }) => [styles.close, pressed && styles.closePressed]}>
+              <SymbolView name="xmark" size={16} weight="semibold" tintColor="#FFFFFF" accessible={false} />
+            </Pressable>
+          </View>
         </View>
         <View style={[styles.search, { marginLeft: insets.left + 14 }]}>
           <SymbolView name="magnifyingglass" size={17} tintColor={colors.muted} accessible={false} />
@@ -146,23 +100,17 @@ export default function WorkspaceSidebar({
             </Pressable>
           </View>
         </View>
-      </Animated.View>
-    </KeyboardAvoidingView>
-  </EdgeBackModal>;
+    </>}
+  </WorkspaceDrawer>;
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1 },
-  scrim: { backgroundColor: 'rgba(14, 31, 48, 0.58)' },
-  panel: {
-    flex: 1, backgroundColor: colors.surface,
-    shadowColor: '#142533', shadowOffset: { width: 6, height: 0 }, shadowOpacity: 0.18, shadowRadius: 16,
-  },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
     paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#173B4B',
   },
   logo: { width: 144, height: 43, flexShrink: 1 },
+  headerActions: { flexDirection: 'row', gap: 5 },
   close: {
     width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
     backgroundColor: '#2B4D5C',
@@ -183,9 +131,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10, paddingVertical: 6,
   },
   selectedRow: { backgroundColor: colors.selected },
-  pressed: { backgroundColor: '#D8EDF0' },
+  pressed: { backgroundColor: colors.selected },
   icon: { width: 27, alignItems: 'center', justifyContent: 'center' },
-  selectedIcon: { backgroundColor: '#D2EBEE', borderRadius: 8, minHeight: 29 },
+  selectedIcon: { backgroundColor: colors.selected, borderRadius: 8, minHeight: 29 },
   rowTitle: { flex: 1, color: colors.ink, fontSize: 16, fontWeight: '500' },
   selectedTitle: { color: colors.link, fontWeight: '700' },
   badge: {
@@ -197,7 +145,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14, paddingVertical: 9,
   },
   profile: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatar: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#D2EBEE' },
+  avatar: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.selected },
   initials: { color: colors.link, fontSize: 14, fontWeight: '800' },
   identity: { flex: 1, gap: 2 },
   name: { color: colors.ink, fontSize: 14, fontWeight: '700' },

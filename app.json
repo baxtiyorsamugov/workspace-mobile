@@ -3,6 +3,7 @@
     "name": "Yuksalish Workspace",
     "slug": "yuksalish-workspace-mobile",
     "version": "0.1.0",
+    "userInterfaceStyle": "automatic",
     "platforms": ["ios"],
     "ios": {
       "supportsTablet": false,

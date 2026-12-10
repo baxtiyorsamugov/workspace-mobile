@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 22,
   },
   searchInput: { flex: 1, minHeight: 44, fontSize: 16, color: colors.ink },
-  tabs: { flexDirection: 'row', gap: 4, backgroundColor: '#DCEBEC', borderRadius: 12, padding: 3 },
+  tabs: { flexDirection: 'row', gap: 4, backgroundColor: colors.selected, borderRadius: 12, padding: 3 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 9 },
   activeTab: { backgroundColor: colors.surface },
   chat: {
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start', maxWidth: '87%', borderRadius: 15, padding: 10, gap: 3,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line,
   },
-  ownBubble: { alignSelf: 'flex-end', backgroundColor: '#D9F0F0', borderColor: '#BEDFE1' },
+  ownBubble: { alignSelf: 'flex-end', backgroundColor: colors.selected, borderColor: colors.line },
   author: { color: colors.link, fontSize: 13, fontWeight: '700' },
   secondary: { color: colors.muted, fontSize: 13 },
   body: { color: colors.ink, fontSize: 16, lineHeight: 21 },
