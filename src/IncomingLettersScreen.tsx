@@ -205,6 +205,7 @@ function LetterDetail({ source, id, access, disabled, request, onOpenTask, onUpd
   const pending = useRef(false);
   const workspace = source === 'workspace';
   const dueAt = parseGrantDate(deadline);
+  const validDeadline = dueAt !== null && dueAt.getTime() > Date.now();
   const blocked = disabled || busy || needsRead;
   const assigned = access.activePeople.filter(person => !letter?.assignees.some(item => item.id === person.id));
   const canAct = !!letter && (workspace
@@ -286,7 +287,8 @@ function LetterDetail({ source, id, access, disabled, request, onOpenTask, onUpd
     }
   }
 
-  return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+  return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+    keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
     <Pressable accessibilityRole="button" accessibilityLabel="К письмам" disabled={busy} onPress={close} style={styles.action}>
       <SymbolView name="chevron.left" size={14} tintColor={colors.link} accessible={false} />
       <Text style={styles.link}>К письмам</Text>
@@ -328,20 +330,24 @@ function LetterDetail({ source, id, access, disabled, request, onOpenTask, onUpd
                 value.includes(person) ? value.filter(id => id !== person) : value.length < 50 ? [...value, person] : value)} />
             <Field label="Срок по времени устройства" placeholder="ДД.ММ.ГГГГ ЧЧ:ММ" value={deadline} maxLength={16}
               editable={!blocked} returnKeyType="done" onChangeText={setDeadline} />
+            {deadline.length === 16 && !validDeadline &&
+              <Text style={styles.error}>Укажите будущие дату и время в формате ДД.ММ.ГГГГ ЧЧ:ММ.</Text>}
           </>}
           <CreationButton title={workspace ? 'Создать поручение' : 'Сохранить назначение'} primary disabled={blocked ||
-            !assigned.some(person => person.id === employeeId) || (workspace && (!instruction.trim() || !dueAt || dueAt.getTime() <= Date.now()))}
+            !assigned.some(person => person.id === employeeId) || (workspace && (!instruction.trim() || !validDeadline))}
             onPress={() => void save({ kind: 'assign', employeeId, instruction: instruction.trim(),
               coAssignees, dueAt: dueAt?.toISOString() ?? '' })} />
         </>}
         {canAct && mode === 'complete' && <>
           <Field testID="incoming-letter-result" label="Результат" placeholder="Краткий итог, если нужен" value={result} multiline maxLength={255}
             editable={!blocked} onChangeText={setResult} />
-          <CreationButton title="Подтвердить завершение" primary disabled={blocked} onPress={() =>
+          <CreationButton title="Подтвердить завершение" primary disabled={blocked} onPress={() => {
+            Keyboard.dismiss();
             Alert.alert('Завершить исполнение?', 'Изменение передастся в ЭДО.', [
               { text: 'Отмена', style: 'cancel' },
               { text: 'Завершить', onPress: () => void save({ kind: 'complete', result: result.trim() }) },
-            ])} />
+            ]);
+          }} />
         </>}
         {mode && <CreationButton title="Закрыть форму" disabled={busy} onPress={() => setMode(undefined)} />}
       </View>
