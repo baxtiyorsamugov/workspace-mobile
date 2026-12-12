@@ -4,8 +4,12 @@ import type { MessageAttachment } from './messenger';
 import { maxDocumentBytes } from './temporaryDocument';
 
 export async function downloadChatAttachment(origin: string, token: string, attachment: MessageAttachment, file: File) {
-  if (attachment.byteSize > maxDocumentBytes) throw new Error('Attachment exceeds download limit');
-  await request(origin, '/attachments/' + encodeURIComponent(attachment.id), {
+  return downloadWorkspaceDocument(origin, token, '/attachments/' + encodeURIComponent(attachment.id), attachment.byteSize, file);
+}
+
+export async function downloadWorkspaceDocument(origin: string, token: string, path: string, byteSize: number | null, file: File) {
+  if (byteSize !== null && byteSize > maxDocumentBytes) throw new Error('Attachment exceeds download limit');
+  await request(origin, path, {
     headers: { Authorization: 'Bearer ' + token },
     redirect: 'error',
   }, async response => {
@@ -18,10 +22,10 @@ export async function downloadChatAttachment(origin: string, token: string, atta
         const chunk = await reader.read();
         if (chunk.done) break;
         size += chunk.value.byteLength;
-        if (size > attachment.byteSize) throw new Error('Invalid attachment size');
+        if (size > (byteSize ?? maxDocumentBytes)) throw new Error('Invalid attachment size');
         handle.writeBytesSync(chunk.value);
       }
-      if (size !== attachment.byteSize) throw new Error('Incomplete attachment');
+      if (byteSize === null ? !size : size !== byteSize) throw new Error('Incomplete attachment');
     } finally {
       try { handle.close(); } finally { void reader.cancel().catch(() => undefined); }
     }
