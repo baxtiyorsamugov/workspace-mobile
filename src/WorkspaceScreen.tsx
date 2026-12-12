@@ -26,6 +26,7 @@ import { FullWorkspaceRecordContext, type FullWorkspaceRecord } from './fullWork
 import FeedScreen from './FeedScreen';
 import GrantsScreen from './GrantsScreen';
 import IncomingLettersScreen from './IncomingLettersScreen';
+import MailScreen from './MailScreen';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
 import NotificationCenter, { NotificationBanner } from './NotificationCenter';
@@ -163,6 +164,7 @@ export default function WorkspaceScreen({
   const [openingFullNotifications, setOpeningFullNotifications] = useState(false);
   const [returningToNotifications, setReturningToNotifications] = useState(false);
   const [webDestination, setWebDestination] = useState<WebDestination>();
+  const [mailRevision, setMailRevision] = useState(0);
   const fullRecord = useRef<FullWorkspaceRecord | null>(null);
   const [banner, setBanner] = useState<WorkspaceNotification | null>(null);
   const seenNotices = useRef<Set<string> | null>(null);
@@ -252,6 +254,7 @@ export default function WorkspaceScreen({
     if (item.section === 'incoming_letters' && workspace?.incoming_letters) {
       return { kind: 'incoming_letters' } as const;
     }
+    if (item.section === 'mail' && workspace?.mail) return { kind: 'mail' } as const;
     const ai = workspace?.aiModules.find(module => module.key === item.section);
     if (ai) return { kind: 'ai', id: ai.key } as const;
     const other = workspace?.additionalSections.find(section => section.key === item.section);
@@ -267,6 +270,7 @@ export default function WorkspaceScreen({
     if (target?.kind === 'messenger') return target.id ? 'Открыть чат' : 'К чатам';
     if (target?.kind === 'calendar') return target.id ? 'Открыть событие' : 'К календарю';
     if (target?.kind === 'incoming_letters') return 'К письмам';
+    if (target?.kind === 'mail') return 'К почте';
   }
 
   async function openNotification(item: WorkspaceNotification) {
@@ -399,6 +403,7 @@ export default function WorkspaceScreen({
       setReturningToNotifications(true);
       return;
     }
+    if (fullWebSection?.key === 'mail') setMailRevision(value => value + 1);
     setWebDestination(undefined);
     onRefresh();
   }
@@ -473,7 +478,7 @@ export default function WorkspaceScreen({
         </View>
       </View>
       {embeddedSection && !inlineTitle && <Text accessibilityRole="header" style={styles.separateTitle}>{embeddedSection.title}</Text>}
-      {fullSection && fullSection.key !== 'calendar' && fullSection.key !== 'incoming_letters' && <View style={styles.expandedActions}>
+      {fullSection && fullSection.key !== 'calendar' && fullSection.key !== 'incoming_letters' && fullSection.key !== 'mail' && <View style={styles.expandedActions}>
         <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />
       </View>}
       {banner && !notificationsOpen && !menuOpen && !profileOpen && !searchOpen && (
@@ -521,6 +526,9 @@ export default function WorkspaceScreen({
             setSelection({ section: 'tasks', id });
             return true;
           }} />
+      ) : active?.key === 'mail' && workspace?.mail ? (
+        <MailScreen key={mailRevision} canEdit={workspace.mail.canEdit} disabled={actionsDisabled} request={readDetails}
+          onFull={() => setWebDestination({ key: 'mail' })} />
       ) : embeddedSection ? (
         <View style={styles.embedded}>
           {!fullWebSection && (
