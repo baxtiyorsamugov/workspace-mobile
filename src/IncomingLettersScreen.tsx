@@ -2,7 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
-  ActionSheetIOS, ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActionSheetIOS, ActivityIndicator, Alert, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { ApiError } from './api';
 import { CreationButton, Field, PersonChoices } from './CreationFields';
@@ -107,6 +107,11 @@ export default function IncomingLettersScreen(props: Props) {
     setRevision(value => value + 1);
   }
 
+  function search() {
+    Keyboard.dismiss();
+    setQuery(input.trim());
+  }
+
   if (id) return <LetterDetail key={source + id} {...props} source={source} id={id}
     onClose={() => { setId(''); refresh(); }}
     onUpdate={() => { if (source === 'workspace') props.onUpdate(); }} />;
@@ -131,13 +136,14 @@ export default function IncomingLettersScreen(props: Props) {
         </Pressable>)}
       </View>
       <View style={styles.search}>
-        <TextInput accessibilityLabel="Поиск входящих писем" placeholder="Номер, тема или отправитель"
+        <TextInput accessibilityLabel="Поиск входящих писем" placeholder={source === 'workspace'
+          ? 'Номер, тема или отправитель' : 'Номер или слова из описания'}
           placeholderTextColor={colors.muted} value={input} onChangeText={value => {
             setInput(value);
             if (!value.trim()) setQuery('');
           }} maxLength={source === 'workspace' ? 160 : 100} returnKeyType="search"
-          onSubmitEditing={() => setQuery(input.trim())} style={styles.input} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Найти письма" onPress={() => setQuery(input.trim())} style={styles.icon}>
+          onSubmitEditing={search} style={styles.input} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Найти письма" onPress={search} style={styles.icon}>
           <SymbolView name="magnifyingglass" size={18} tintColor={colors.link} accessible={false} />
         </Pressable>
       </View>
@@ -315,13 +321,13 @@ function LetterDetail({ source, id, access, disabled, request, onOpenTask, onUpd
           <PersonChoices people={assigned.filter(person => !coAssignees.includes(person.id))} label="Исполнитель"
             selected={employeeId ? [employeeId] : []} onToggle={setEmployeeId} disabled={blocked} />
           {workspace && <>
-            <Field label="Поручение" placeholder="Что нужно выполнить" multiline value={instruction}
+            <Field testID="incoming-letter-instruction" label="Поручение" placeholder="Что нужно выполнить" multiline value={instruction}
               maxLength={10_000} editable={!blocked} onChangeText={setInstruction} />
             <PersonChoices people={assigned.filter(person => person.id !== employeeId)} label="Соисполнители"
               selected={coAssignees} multiple disabled={blocked} onToggle={person => setCoAssignees(value =>
                 value.includes(person) ? value.filter(id => id !== person) : value.length < 50 ? [...value, person] : value)} />
             <Field label="Срок по времени устройства" placeholder="ДД.ММ.ГГГГ ЧЧ:ММ" value={deadline} maxLength={16}
-              editable={!blocked} onChangeText={setDeadline} />
+              editable={!blocked} returnKeyType="done" onChangeText={setDeadline} />
           </>}
           <CreationButton title={workspace ? 'Создать поручение' : 'Сохранить назначение'} primary disabled={blocked ||
             !assigned.some(person => person.id === employeeId) || (workspace && (!instruction.trim() || !dueAt || dueAt.getTime() <= Date.now()))}
@@ -329,7 +335,7 @@ function LetterDetail({ source, id, access, disabled, request, onOpenTask, onUpd
               coAssignees, dueAt: dueAt?.toISOString() ?? '' })} />
         </>}
         {canAct && mode === 'complete' && <>
-          <Field label="Результат" placeholder="Краткий итог, если нужен" value={result} multiline maxLength={255}
+          <Field testID="incoming-letter-result" label="Результат" placeholder="Краткий итог, если нужен" value={result} multiline maxLength={255}
             editable={!blocked} onChangeText={setResult} />
           <CreationButton title="Подтвердить завершение" primary disabled={blocked} onPress={() =>
             Alert.alert('Завершить исполнение?', 'Изменение передастся в ЭДО.', [
