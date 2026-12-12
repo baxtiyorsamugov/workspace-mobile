@@ -15,6 +15,7 @@ import {
   getDockHome, getWorkspaceNavigation, type FullWorkspaceSectionKey, type WorkspaceDestination, type WorkspaceNavigationItem,
 } from './workspaceSections';
 import { ApiError } from './api';
+import BotAccessScreen from './BotAccessScreen';
 import type { CalendarEvent } from './calendar';
 import CalendarScreen from './CalendarScreen';
 import { CreationButton } from './CreationFields';
@@ -486,7 +487,7 @@ export default function WorkspaceScreen({
         </View>
       </View>
       {embeddedSection && !inlineTitle && <Text accessibilityRole="header" style={styles.separateTitle}>{embeddedSection.title}</Text>}
-      {fullSection && !['calendar', 'incoming_letters', 'mail', 'zoom_meetings'].includes(fullSection.key) && <View style={styles.expandedActions}>
+      {fullSection && !['calendar', 'incoming_letters', 'mail', 'zoom_meetings', 'telegram_access'].includes(fullSection.key) && <View style={styles.expandedActions}>
         <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />
       </View>}
       {banner && !notificationsOpen && !menuOpen && !profileOpen && !searchOpen && (
@@ -541,6 +542,8 @@ export default function WorkspaceScreen({
         <ZoomScreen key={zoomRevision} access={workspace.zoom_meetings} disabled={actionsDisabled} request={readDetails}
           selectedId={zoomMeetingId} onOpen={setZoomMeetingId}
           onFull={() => setWebDestination({ key: 'zoom_meetings' })} onUpdate={onRefresh} />
+      ) : active?.key === 'telegram_access' && workspace?.telegram_access ? (
+        <BotAccessScreen departments={workspace.telegram_access} disabled={actionsDisabled} request={readDetails} />
       ) : embeddedSection ? (
         <View style={styles.embedded}>
           {!fullWebSection && (

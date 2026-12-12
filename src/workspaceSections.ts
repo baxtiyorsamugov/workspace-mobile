@@ -13,7 +13,7 @@ const navigationGroups = [
     { kind: 'native', key: 'incoming_letters', moduleKey: 'incoming_letters', title: 'Входящие письма', icon: 'tray' },
     { kind: 'native', key: 'mail', moduleKey: 'mail', title: 'Почта', icon: 'envelope' },
     { kind: 'native', key: 'zoom_meetings', moduleKey: 'zoom_meetings', title: 'Zoom-конференции', icon: 'video' },
-    { kind: 'web', key: 'telegram_access', title: 'Доступ к ботам', icon: 'person.badge.key' },
+    { kind: 'native', key: 'telegram_access', moduleKey: 'telegram_access', title: 'Доступ к ботам', icon: 'person.badge.key' },
   ] },
   { title: 'Проекты и финансы', items: [
     { kind: 'native', key: 'projectAccess', moduleKey: 'project_hub', title: 'Проекты', icon: 'folder' },
