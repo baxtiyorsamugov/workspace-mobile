@@ -89,16 +89,18 @@ export default function WorkspaceHome({
       </Pressable>)}
     </View>
     {(summary.nextTasks.length > 0 || summary.taskCount === 0) && <View style={styles.group}>
-      <Text accessibilityRole="header" style={styles.groupTitle}>Мои задачи</Text>
+      <View style={styles.groupHeader}>
+        <Text accessibilityRole="header" style={styles.groupTitle}>Мои задачи</Text>
+        {summary.nextTasks.length > 0 && <Pressable accessibilityRole="button" onPress={onTasks} style={styles.action}>
+          <Text style={styles.actionText}>Все задачи</Text>
+        </Pressable>}
+      </View>
       {summary.nextTasks.length > 0 && <View style={styles.card}>
         {summary.nextTasks.map((task, index) => <View key={task.id} style={index > 0 && styles.divider}>
           <HomeRow title={task.title} detail={taskDetail(task)} icon="checklist" onPress={() => onOpenTask(task.id)} />
         </View>)}
       </View>}
       {summary.taskCount === 0 && <Text style={styles.meta}>Сейчас у вас нет активных задач.</Text>}
-      {summary.nextTasks.length > 0 && <Pressable accessibilityRole="button" onPress={onTasks} style={styles.action}>
-        <Text style={styles.actionText}>Все задачи</Text>
-      </Pressable>}
     </View>}
     {summary.important.length > 0 && <View style={styles.group}>
       <Text accessibilityRole="header" style={styles.groupTitle}>Важные уведомления</Text>
@@ -138,13 +140,14 @@ const styles = StyleSheet.create({
   metrics: { flexDirection: 'row', gap: layout.rowGap },
   metricsStacked: { flexDirection: 'column' },
   metric: {
-    flex: 1, minWidth: 0, justifyContent: 'center', gap: 4, padding: 12,
+    flex: 1, minWidth: 0, gap: 4, padding: 12,
     borderRadius: layout.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.surface,
   },
   metricStacked: { flex: 0, flexDirection: 'row', gap: 12, justifyContent: 'flex-start', alignItems: 'center' },
   value: { color: colors.ink, fontSize: 24, fontWeight: '600', fontVariant: ['tabular-nums'] },
   metricLabel: { color: colors.muted, fontSize: 13, flexShrink: 1 },
   group: { gap: layout.rowGap },
+  groupHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
   groupTitle: { color: colors.ink, fontSize: 20, fontWeight: '600' },
   card: { borderRadius: layout.card, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.surface },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
