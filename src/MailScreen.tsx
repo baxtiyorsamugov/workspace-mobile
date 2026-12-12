@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
-  ActionSheetIOS, ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View,
+  ActionSheetIOS, ActivityIndicator, FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { ApiError } from './api';
 import { CreationButton } from './CreationFields';
@@ -74,12 +74,13 @@ export default function MailScreen({ canEdit, ...props }: Props) {
         : { ...previous, accountId: null, email: null }))} />;
   }
 
-  return <View style={styles.content}>
-    <Heading {...props} />
+  return <ScrollView contentContainerStyle={styles.content}>
+    <Heading onFull={onFull} disabled={disabled} />
     {account ? <View style={styles.card}>
       <View style={styles.badge}><SymbolView name="envelope" size={20} tintColor={colors.link} accessible={false} /></View>
-      <Text accessibilityRole="header" style={styles.sectionTitle}>{account.reconnectRequired
-        ? 'Восстановите подключение Gmail' : account.configured ? 'Подключите Gmail' : 'Почта ещё не настроена'}</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{!account.configured ? 'Почта ещё не настроена'
+        : account.reconnectRequired ? (canEdit ? 'Восстановите подключение Gmail' : 'Доступ к Gmail истёк')
+        : canEdit ? 'Подключите Gmail' : 'Gmail не подключён'}</Text>
       {!!account.email && <Text style={styles.meta}>{account.email}</Text>}
       <Text style={styles.body}>{!account.configured ? 'Подключение Gmail пока недоступно на сервере Workspace.'
         : canEdit ? 'Подключение выполняется через Google в полной почте.' : 'У вашей роли есть доступ к просмотру подключённого ящика.'}</Text>
@@ -91,7 +92,7 @@ export default function MailScreen({ canEdit, ...props }: Props) {
       <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
       <CreationButton title="Повторить загрузку" disabled={disabled} onPress={() => void check()} />
     </View> : <ActivityIndicator color={colors.link} accessibilityLabel="Проверка подключения Gmail" />}
-  </View>;
+  </ScrollView>;
 }
 
 function Mailbox({ email, disabled, request, onFull, onConnectionIssue }: Omit<Props, 'canEdit'> & {
@@ -221,6 +222,7 @@ function ThreadView({ summary, disabled, request, onFull, onClose, onConnectionI
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const started = useRef(false);
+  const mounted = useRef(true);
 
   async function load() {
     if (disabled || pending.current) return;
@@ -251,7 +253,14 @@ function ThreadView({ summary, disabled, request, onFull, onClose, onConnectionI
     }
   });
   useEffect(() => { finishLoading(); }, [disabled, busy]);
-  useSectionBack(true, onClose);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  function close() {
+    if (!pending.current) onClose();
+  }
+  useSectionBack(true, close);
 
   async function download(message: MailMessage, file: MailFile) {
     if (disabled || pending.current) return;
@@ -264,7 +273,7 @@ function ThreadView({ summary, disabled, request, onFull, onClose, onConnectionI
       temporary = document;
       await request((origin, token) => withMailConnection(() =>
         downloadWorkspaceDocument(origin, token, mailFilePath(message.id, file.id), file.sizeBytes, document.file)));
-      await shareTemporaryDocument(document.file);
+      if (mounted.current) await shareTemporaryDocument(document.file);
     } catch (failure) {
       if (failure instanceof MailConnectionIssue) onConnectionIssue(failure);
       else setError(mailError(failure, 'Не удалось открыть вложение.'));
@@ -279,7 +288,7 @@ function ThreadView({ summary, disabled, request, onFull, onClose, onConnectionI
     contentContainerStyle={styles.content}
     ListHeaderComponent={<View style={styles.header}>
       <View style={styles.line}>
-        <Pressable accessibilityRole="button" accessibilityLabel="К почте" onPress={onClose} style={styles.action}>
+        <Pressable accessibilityRole="button" accessibilityLabel="К почте" disabled={busy} onPress={close} style={styles.action}>
           <SymbolView name="chevron.left" size={14} tintColor={colors.link} accessible={false} />
           <Text style={styles.link}>К почте</Text>
         </Pressable>
@@ -289,9 +298,9 @@ function ThreadView({ summary, disabled, request, onFull, onClose, onConnectionI
       </View>
       <Text accessibilityRole="header" style={styles.title}>{summary.subject}</Text>
       {thread?.truncated && <Text style={styles.meta}>Показаны последние 30 сообщений.</Text>}
-      {!!error && <View style={styles.card}>
+      {!!error && !thread && <View style={styles.card}>
         <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
-        {!thread && <CreationButton title="Повторить загрузку" disabled={disabled || busy} onPress={() => void load()} />}
+        <CreationButton title="Повторить загрузку" disabled={disabled || busy} onPress={() => void load()} />
       </View>}
     </View>}
     ListEmptyComponent={busy || (!thread && !error) ? <ActivityIndicator color={colors.link} accessibilityLabel="Загрузка переписки" />
@@ -317,6 +326,7 @@ function ThreadView({ summary, disabled, request, onFull, onClose, onConnectionI
             <Text style={[styles.link, styles.fill]}>{file.fileName}</Text>
             <SymbolView name="square.and.arrow.up" size={17} tintColor={colors.link} accessible={false} />
           </Pressable>)}
+          {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         </View> : !!item.snippet && <Text numberOfLines={1} style={styles.meta}>{item.snippet}</Text>}
       </View>;
     }} />;
