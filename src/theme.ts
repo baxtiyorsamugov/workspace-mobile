@@ -8,9 +8,18 @@ export const colors = {
   link: themedColor('#006779', '#81DEEA'),
   ink: themedColor('#203149', '#ECF2F8'),
   muted: themedColor('#52647B', '#AABBCB'),
-  canvas: themedColor('#F2F6F6', '#111C27'),
+  canvas: themedColor('#F3F7F7', '#111C27'),
   surface: themedColor('#FFFFFF', '#1C2A36'),
-  line: themedColor('#CDDADD', '#344653'),
+  line: themedColor('#D5E1E1', '#344653'),
   selected: themedColor('#E5F3F4', '#24424D'),
   error: themedColor('#A12624', '#FFACA9'),
+} as const;
+
+export const layout = {
+  inset: 16,
+  groupGap: 24,
+  rowGap: 8,
+  card: 20,
+  control: 16,
+  target: 44,
 } as const;

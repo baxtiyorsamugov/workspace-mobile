@@ -10,7 +10,7 @@ import {
   applyTaskAction, loadTaskHistory, returnReasons, taskActionAccess,
   type ReturnReason, type Task, type TaskAction, type TaskEvent, type TaskHistoryPage, type TaskViewer,
 } from './tasks';
-import { colors } from './theme';
+import { colors, layout } from './theme';
 import type { AuthorizedRequest, PaymentHistoryContext } from './workspace';
 
 export const taskStatusLabels: Readonly<Record<string, string>> = {
@@ -400,7 +400,7 @@ export function PaymentProgress({ payment, context }: { payment: Payment; contex
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface, borderRadius: 14, padding: 12, gap: 12,
+    backgroundColor: colors.surface, borderRadius: layout.card, padding: layout.inset, gap: 12,
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   group: { gap: 8 },
@@ -416,17 +416,17 @@ const styles = StyleSheet.create({
   activity: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 5 },
   activityBody: { flex: 1, gap: 3 },
   dot: { marginTop: 5, width: 7, height: 7, borderRadius: 4, backgroundColor: colors.turquoise },
-  stage: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 8,
+  stage: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: layout.control,
     backgroundColor: colors.selected, paddingHorizontal: 8, paddingVertical: 6 },
   stageText: { flex: 1, fontSize: 14, color: colors.link, fontWeight: '600' },
   action: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' },
   actionText: { color: colors.link, fontSize: 14, fontWeight: '600', flexShrink: 1 },
-  primaryAction: { borderRadius: 10, backgroundColor: colors.link, paddingHorizontal: 12, paddingVertical: 6 },
+  primaryAction: { borderRadius: layout.control, backgroundColor: colors.link, paddingHorizontal: 12, paddingVertical: 6 },
   primaryText: { color: colors.surface },
   returnSheet: { flex: 1, backgroundColor: colors.surface },
   returnContent: { padding: 22, gap: 8 },
   taskInput: {
-    minHeight: 80, maxHeight: 160, borderWidth: 1, borderColor: colors.line, borderRadius: 10,
+    minHeight: 80, maxHeight: 160, borderWidth: 1, borderColor: colors.line, borderRadius: layout.control,
     padding: 10, backgroundColor: colors.canvas, fontSize: 16, color: colors.ink, textAlignVertical: 'top',
   },
   disabled: { opacity: 0.55 },

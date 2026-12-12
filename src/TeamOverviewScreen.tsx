@@ -7,7 +7,7 @@ import { ApiError } from './api';
 import { taskStatusLabels } from './ProgressSections';
 import { loadTeamWorkday, teamTasks, workdayLabels, type TeamMember, type TeamWorkday } from './team';
 import type { Task } from './tasks';
-import { colors } from './theme';
+import { colors, layout } from './theme';
 import type { AuthorizedRequest } from './workspace';
 
 type Props = {
@@ -184,25 +184,25 @@ export default function TeamOverviewScreen({ identity, tasks, request, disabled,
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 14, paddingTop: 5, gap: 18 },
-  hero: { padding: 18, gap: 7, borderRadius: 18 },
-  heroTitle: { color: '#FFFFFF', fontSize: 27, fontWeight: '700' },
+  content: { paddingHorizontal: layout.inset, paddingTop: 12, gap: layout.groupGap },
+  hero: { padding: layout.inset, gap: 8, borderRadius: layout.card },
+  heroTitle: { color: '#FFFFFF', fontSize: 28, fontWeight: '600' },
   heroDate: { color: '#D2E8ED', fontSize: 14 },
   heroSummary: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 7, marginBottom: 4 },
-  heroFigure: { flex: 1, minWidth: 108, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 12,
+  heroFigure: { flex: 1, minWidth: 108, padding: 12, borderRadius: layout.control,
     backgroundColor: 'rgba(255,255,255,0.12)' },
   heroValue: { color: '#FFFFFF', fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
   heroCaption: { color: '#E2F5F8', fontSize: 14, fontWeight: '500' },
-  section: { gap: 9 },
-  title: { fontSize: 21, fontWeight: '700', color: colors.navy },
-  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
-  metric: { flex: 1, minWidth: 128, minHeight: 104, padding: 11, gap: 3, borderRadius: 14,
-    borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  section: { gap: layout.rowGap },
+  title: { fontSize: 20, fontWeight: '600', color: colors.ink },
+  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: layout.rowGap },
+  metric: { flex: 1, minWidth: 128, minHeight: 104, padding: 12, gap: 4, borderRadius: layout.card,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.surface },
   metricSelected: { borderColor: colors.turquoise, backgroundColor: colors.selected },
   metricValue: { color: colors.navy, fontSize: 25, fontWeight: '700', fontVariant: ['tabular-nums'] },
   metricLabel: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   warning: { color: colors.error },
-  card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 14, paddingHorizontal: 12 },
+  card: { backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: layout.card, paddingHorizontal: layout.inset },
   memberRow: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 9 },
   avatar: { width: 37, height: 37, borderRadius: 19, backgroundColor: colors.selected,
     alignItems: 'center', justifyContent: 'center' },

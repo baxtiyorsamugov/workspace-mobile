@@ -3,7 +3,7 @@ import { File } from 'expo-file-system';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
-import { colors } from './theme';
+import { colors, layout } from './theme';
 
 export type CreationPerson = { id: string; name: string; jobTitle?: string };
 export type DraftFile = { uri: string; name: string; mimeType: string; size: number };
@@ -162,15 +162,15 @@ export function FileChoices({ selection, disabled, hint, mayRemove, heading = "Ð
 }
 
 export const creationStyles = StyleSheet.create({
-  content: { padding: 16, gap: 14 },
+  content: { padding: layout.inset, gap: 16 },
   surface: { flex: 1, backgroundColor: colors.canvas },
-  title: { fontSize: 25, fontWeight: '700', color: colors.navy },
+  title: { fontSize: 28, fontWeight: '600', color: colors.ink },
   subtitle: { fontSize: 18, fontWeight: '700', color: colors.navy },
-  card: { gap: 10, padding: 13, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.line },
+  card: { gap: 12, padding: layout.inset, backgroundColor: colors.surface, borderRadius: layout.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   field: { gap: 5 },
   label: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   meta: { color: colors.muted, fontSize: 14, flexShrink: 1 },
-  input: { minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: colors.line, padding: 10,
+  input: { minHeight: 44, borderRadius: layout.control, borderWidth: 1, borderColor: colors.line, padding: 12,
     backgroundColor: colors.surface, color: colors.ink, fontSize: 16 },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
   picker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -179,7 +179,7 @@ export const creationStyles = StyleSheet.create({
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1, gap: 2 },
   remove: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
-  button: { minHeight: 44, padding: 10, justifyContent: 'center', alignItems: 'center', borderRadius: 11,
+  button: { minHeight: 44, padding: 10, justifyContent: 'center', alignItems: 'center', borderRadius: layout.control,
     backgroundColor: colors.selected },
   primary: { backgroundColor: colors.navy },
   link: { color: colors.link, fontSize: 15, fontWeight: '700', textAlign: 'center' },

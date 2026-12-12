@@ -10,7 +10,7 @@ import {
   type Chat, type ChatUpdate, type Message, type MessageAttachment, type MessagePage, type Messenger,
 } from './messenger';
 import { useFullWorkspaceRecord } from './fullWorkspaceRecord';
-import { colors } from './theme';
+import { colors, layout } from './theme';
 import { createTemporaryDocument, discardTemporaryDocument, shareTemporaryDocument } from './temporaryDocument';
 import type { AuthorizedRequest } from './workspace';
 import type { WorkspaceSnapshot } from './workspaceEvents';
@@ -395,24 +395,24 @@ export default function MessengerScreen({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  catalog: { paddingHorizontal: 10 },
-  catalogHeader: { gap: 10, marginBottom: 10, paddingTop: 5 },
-  title: { color: colors.navy, fontSize: 19, fontWeight: '700' },
+  catalog: { paddingHorizontal: layout.inset },
+  catalogHeader: { gap: 12, marginBottom: 12, paddingTop: 12 },
+  title: { color: colors.ink, fontSize: 28, fontWeight: '600' },
   search: {
     flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12,
-    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 22,
+    backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: layout.control,
   },
   searchInput: { flex: 1, minHeight: 44, fontSize: 16, color: colors.ink },
-  tabs: { flexDirection: 'row', gap: 4, backgroundColor: colors.selected, borderRadius: 12, padding: 3 },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 9 },
+  tabs: { flexDirection: 'row', gap: 4, backgroundColor: colors.selected, borderRadius: layout.control, padding: 4 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: layout.target, borderRadius: layout.control - 4 },
   activeTab: { backgroundColor: colors.surface },
   chat: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 66, padding: 10, marginBottom: 7,
-    backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.line,
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, padding: 12, marginBottom: layout.rowGap,
+    backgroundColor: colors.surface, borderRadius: layout.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   pressed: { backgroundColor: colors.selected },
   avatar: {
-    width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+    width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.selected,
   },
   chatTitle: { color: colors.ink, fontSize: 16, fontWeight: '700', marginBottom: 3 },
@@ -423,16 +423,16 @@ const styles = StyleSheet.create({
   },
   time: { color: colors.muted, fontSize: 11, fontVariant: ['tabular-nums'] },
   conversationHeader: {
-    flexDirection: 'row', alignItems: 'center', gap: 5, marginHorizontal: 10, paddingVertical: 2,
-    backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.line,
+    flexDirection: 'row', alignItems: 'center', gap: 5, marginHorizontal: layout.inset, paddingVertical: 4,
+    backgroundColor: colors.surface, borderRadius: layout.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   notice: { color: colors.muted, fontSize: 14, padding: 12 },
   noticeError: { color: colors.error, fontSize: 14, padding: 12 },
   error: { color: colors.error, fontSize: 14 },
-  timeline: { paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
+  timeline: { paddingHorizontal: layout.inset, paddingVertical: 12, gap: layout.rowGap },
   bubble: {
-    alignSelf: 'flex-start', maxWidth: '87%', borderRadius: 15, padding: 10, gap: 3,
+    alignSelf: 'flex-start', maxWidth: '87%', borderRadius: layout.card, padding: 12, gap: 3,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line,
   },
   ownBubble: { alignSelf: 'flex-end', backgroundColor: colors.selected, borderColor: colors.line },
@@ -453,10 +453,10 @@ const styles = StyleSheet.create({
   composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   input: {
     flex: 1, fontSize: 16, color: colors.ink, minHeight: 44, maxHeight: 132, paddingVertical: 11,
-    paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.canvas,
+    paddingHorizontal: 12, borderRadius: layout.control, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.canvas,
   },
   send: {
-    width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.link,
+    width: layout.target, height: layout.target, borderRadius: layout.target / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.link,
   },
   disabled: { opacity: 0.5 },
 });

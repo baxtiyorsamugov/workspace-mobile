@@ -1,25 +1,28 @@
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedEffect, useWorkspaceTheme } from './WorkspaceAppearance';
 import { colors, themedColor } from './theme';
 
-type Tab = { title: string; icon: SFSymbol; selected?: boolean; disabled?: boolean; open: () => void };
+type Tab = { title: string; compactTitle?: string; icon: SFSymbol; selected?: boolean; disabled?: boolean; open: () => void };
 
 export default function WorkspaceDock({ home, homeSelected, messengerSelected, messengerEnabled, onHome, onSearch, onMessenger, onProfile }: {
   home: 'teamOverview' | 'home' | undefined; homeSelected: boolean; messengerSelected: boolean; messengerEnabled: boolean;
   onHome: () => void; onSearch: () => void; onMessenger: () => void; onProfile: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 350 || fontScale >= 1.35;
   const reduced = useReducedEffect('transparency');
   const { scheme } = useWorkspaceTheme();
   const glass = !reduced && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
   const tabs: Tab[] = [
     { title: home === 'teamOverview' ? 'Обзор команды' : 'Главная', icon: home === 'teamOverview' ? 'person.2' : 'house',
-      selected: homeSelected, disabled: !home, open: onHome },
+      compactTitle: home === 'teamOverview' ? 'Команда' : undefined, selected: homeSelected, disabled: !home, open: onHome },
     { title: 'Поиск', icon: 'magnifyingglass', open: onSearch },
-    { title: 'Мессенджер', icon: 'bubble.left.and.bubble.right', selected: messengerSelected, disabled: !messengerEnabled, open: onMessenger },
+    { title: 'Мессенджер', compactTitle: 'Чаты', icon: 'bubble.left.and.bubble.right',
+      selected: messengerSelected, disabled: !messengerEnabled, open: onMessenger },
     { title: 'Профиль', icon: 'person.crop.circle', open: onProfile },
   ];
 
@@ -32,7 +35,8 @@ export default function WorkspaceDock({ home, homeSelected, messengerSelected, m
         onPress={tab.open}
         style={({ pressed }) => [styles.button, tab.selected && styles.selected, pressed && styles.pressed, tab.disabled && styles.disabled]}>
         <SymbolView name={tab.icon} size={21} tintColor={tab.selected ? colors.link : colors.navy} accessible={false} />
-        <Text style={[styles.label, tab.selected && styles.selectedLabel]}>{tab.title}</Text>
+        <Text numberOfLines={compact ? 1 : 2} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={2}
+          style={[styles.label, tab.selected && styles.selectedLabel]}>{compact ? tab.compactTitle ?? tab.title : tab.title}</Text>
       </Pressable>)}
     </View>
   </View>;

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSectionBack } from './EdgeBack';
 import { ApiError } from './api';
 import { loadEmployees, type Employee, type EmployeeDirectory } from './employees';
-import { colors } from './theme';
+import { colors, layout } from './theme';
 import type { AuthorizedRequest } from './workspace';
 
 const statusLabels: Readonly<Record<string, string>> = {
@@ -126,18 +126,18 @@ export default function EmployeesScreen({ request, disabled }: { request: Author
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 12, paddingTop: 6, gap: 8 },
+  content: { paddingHorizontal: layout.inset, paddingTop: 12, gap: layout.rowGap },
   header: { gap: 8, marginBottom: 8 },
-  heading: { color: colors.navy, fontSize: 23, fontWeight: '700', marginBottom: 2 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 15, backgroundColor: colors.surface, paddingHorizontal: 12 },
+  heading: { color: colors.ink, fontSize: 28, fontWeight: '600', marginBottom: 8 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: layout.control, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.surface, paddingHorizontal: 12 },
   input: { flex: 1, minHeight: 46, color: colors.ink, fontSize: 16 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  filter: { minHeight: 44, justifyContent: 'center', backgroundColor: colors.surface, borderRadius: 12, paddingHorizontal: 12 },
+  filter: { minHeight: 44, justifyContent: 'center', backgroundColor: colors.surface, borderRadius: layout.control, paddingHorizontal: 12 },
   selected: { backgroundColor: colors.selected },
-  card: { backgroundColor: colors.surface, borderRadius: 14, padding: 12, gap: 6 },
+  card: { backgroundColor: colors.surface, borderRadius: layout.card, padding: layout.inset, gap: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   employeeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   employeeText: { flex: 1, gap: 3 },
-  avatar: { width: 42, height: 42, lineHeight: 42, borderRadius: 14, overflow: 'hidden',
+  avatar: { width: 42, height: 42, lineHeight: 42, borderRadius: 21, overflow: 'hidden',
     color: colors.link, backgroundColor: colors.selected, textAlign: 'center', fontWeight: '700' },
   name: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   value: { color: colors.ink, fontSize: 15 },

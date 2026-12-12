@@ -6,7 +6,7 @@ import { closeUnsavedForm, useSectionBack } from './EdgeBack';
 import { ApiError } from './api';
 import { commentOnFeedPost, createFeedPost, setFeedLike, type Feed, type FeedComment, type FeedPost } from './feed';
 import { useFullWorkspaceRecord } from './fullWorkspaceRecord';
-import { colors } from './theme';
+import { colors, layout } from './theme';
 import type { AuthorizedRequest } from './workspace';
 
 type Props = {
@@ -287,12 +287,12 @@ export default function FeedScreen({ feed, disabled, refreshing, error, request,
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 14, paddingTop: 6 },
+  content: { paddingHorizontal: layout.inset, paddingTop: 12 },
   section: { gap: 10, marginBottom: 10 },
-  headingBlock: { paddingVertical: 6, gap: 4 },
-  heading: { color: colors.navy, fontSize: 26, fontWeight: '700' },
+  headingBlock: { paddingBottom: 8, gap: 4 },
+  heading: { color: colors.ink, fontSize: 28, fontWeight: '600' },
   subheading: { color: colors.navy, fontSize: 18, fontWeight: '700' },
-  card: { borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 14, backgroundColor: colors.surface, gap: 8 },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: layout.card, padding: layout.inset, backgroundColor: colors.surface, gap: 8 },
   pressed: { backgroundColor: colors.selected },
   postHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: { minWidth: 38, minHeight: 38, borderRadius: 19, backgroundColor: colors.selected,
@@ -309,13 +309,13 @@ const styles = StyleSheet.create({
   metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingTop: 3 },
   metric: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   action: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44,
-    paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line, borderRadius: 12, backgroundColor: colors.surface },
+    paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line, borderRadius: layout.control, backgroundColor: colors.surface },
   liked: { backgroundColor: colors.selected, borderColor: colors.turquoise },
   separator: { height: 10 },
   back: { alignSelf: 'flex-start', minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
   link: { color: colors.link, fontSize: 15, fontWeight: '600' },
   label: { color: colors.navy, fontSize: 15, fontWeight: '600' },
-  input: { minHeight: 44, padding: 10, fontSize: 16, color: colors.ink, borderRadius: 10,
+  input: { minHeight: 44, padding: 10, fontSize: 16, color: colors.ink, borderRadius: layout.control,
     borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   multiline: { minHeight: 132, textAlignVertical: 'top' },
   commentInput: { minHeight: 72, textAlignVertical: 'top' },
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   replyCard: { marginLeft: 12 },
   replyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   primary: { minHeight: 46, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7,
-    borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.navy },
+    borderRadius: layout.control, paddingHorizontal: layout.inset, paddingVertical: 8, backgroundColor: colors.navy },
   primaryText: { color: colors.surface, fontSize: 15, fontWeight: '700', flexShrink: 1, textAlign: 'center' },
   disabled: { opacity: 0.5 },
   error: { color: colors.error, fontSize: 14, paddingVertical: 6 },
