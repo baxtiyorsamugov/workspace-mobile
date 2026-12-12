@@ -1,4 +1,5 @@
 import { request } from './api';
+import { canManageBotAccess, readBotDepartments, type BotDepartment } from './botAccess';
 import { readCalendarEvents, type Calendar } from './calendar';
 import { readCreationPeople, type CreationPerson } from './CreationFields';
 import { paymentEvents, type PaymentCreator } from './paymentCreation';
@@ -23,6 +24,7 @@ export type Workspace = {
   incoming_letters?: IncomingLetterAccess;
   mail?: { canEdit: boolean };
   zoom_meetings?: ZoomAccess;
+  telegram_access?: ReadonlyMap<string, BotDepartment>;
   taskViewer?: TaskViewer;
   grants?: { people: ReadonlyMap<string, string>; creators: readonly CreationPerson[] | null };
   payments: Payment[] | null;
@@ -44,7 +46,7 @@ export type AuthorizedRequest = <T>(load: (origin: string, token: string) => Pro
 
 type ModuleAccess = {
   moduleKey?: string;
-  permissions?: { view?: boolean; approve?: boolean; edit?: boolean; create?: boolean };
+  permissions?: { view?: boolean; approve?: boolean; edit?: boolean; create?: boolean; admin?: boolean };
 };
 
 type Labelled = { id: string; label: string };
@@ -94,6 +96,7 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
     const payments = canView('payment_requests') ? readPayments(data.requests) : null;
     const people = workspacePeople(data.people);
     const feed = moduleAccess.find(entry => entry?.moduleKey === 'feed')?.permissions;
+    const botPermissions = moduleAccess.find(entry => entry?.moduleKey === 'telegram_access')?.permissions;
     const user = data.currentUser;
     const jobTitle = typeof user?.jobTitle === 'string' ? user.jobTitle : undefined;
 
@@ -126,6 +129,8 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
         canEdit: moduleAccess.some(entry => entry?.moduleKey === 'zoom_meetings' && entry.permissions?.edit === true),
         people: readCreationPeople(data.people),
       } : undefined,
+      telegram_access: canManageBotAccess(user?.role, user?.adminModeEnabled,
+        botPermissions?.view === true, botPermissions?.admin === true) ? readBotDepartments(data.departments) : undefined,
       taskViewer: typeof user?.id === 'string' && user.id ? {
         id: user.id,
         role: typeof user.role === 'string' ? user.role : undefined,
