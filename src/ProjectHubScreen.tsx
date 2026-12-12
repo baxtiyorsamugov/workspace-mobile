@@ -10,7 +10,7 @@ import ProjectSourceFiles from './ProjectSourceFiles';
 import { changeProjectItem, loadProjectHub, workStatuses, type ProjectAccess, type ProjectHub,
   type WorkChange, type WorkStatus } from './projects';
 import { useFullWorkspaceRecord } from './fullWorkspaceRecord';
-import { colors } from './theme';
+import { colors, layout } from './theme';
 import type { AuthorizedRequest } from './workspace';
 
 const dateOnly = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeZone: 'UTC' });
@@ -305,24 +305,24 @@ export default function ProjectHubScreen({ access, request, disabled, workspaceE
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 14, paddingTop: 5, gap: 10 },
-  header: { gap: 7, paddingVertical: 7 },
-  heading: { color: colors.navy, fontSize: 26, fontWeight: '700' },
+  content: { paddingHorizontal: layout.inset, paddingTop: 12, gap: layout.rowGap },
+  header: { gap: 8, paddingBottom: 8 },
+  heading: { color: colors.ink, fontSize: 28, fontWeight: '600' },
   title: { color: colors.navy, fontSize: 18, fontWeight: '700' },
   label: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   meta: { color: colors.muted, fontSize: 14 },
   body: { color: colors.ink, fontSize: 16 },
-  card: { padding: 13, gap: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 16, backgroundColor: colors.surface },
+  card: { padding: layout.inset, gap: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: layout.card, backgroundColor: colors.surface },
   action: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start' },
   link: { color: colors.link, fontSize: 15, fontWeight: '600', flexShrink: 1 },
   form: { gap: 8, paddingTop: 8, borderTopWidth: 1, borderColor: colors.line },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingVertical: 8 },
-  filter: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 12 },
+  filter: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: layout.control },
   selected: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.turquoise },
   history: { gap: 4, paddingVertical: 7, borderTopWidth: 1, borderColor: colors.line },
-  input: { minHeight: 44, padding: 10, borderWidth: 1, borderColor: colors.line, borderRadius: 10,
+  input: { minHeight: 44, padding: 10, borderWidth: 1, borderColor: colors.line, borderRadius: layout.control,
     color: colors.ink, backgroundColor: colors.surface, fontSize: 16 },
-  primary: { minHeight: 44, padding: 10, justifyContent: 'center', borderRadius: 11, backgroundColor: colors.navy },
+  primary: { minHeight: 44, padding: 10, justifyContent: 'center', borderRadius: layout.control, backgroundColor: colors.navy },
   primaryText: { color: colors.surface, textAlign: 'center', fontSize: 15, fontWeight: '700' },
   disabled: { opacity: 0.5 },
   error: { color: colors.error, fontSize: 14 },

@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WorkspaceBack } from './EdgeBack';
 import WorkspaceSidebar from './WorkspaceSidebar';
 import WorkspaceDock from './WorkspaceDock';
+import WorkspaceHome from './WorkspaceHome';
 import WorkspaceProfile from './WorkspaceProfile';
 import WorkspaceSearch, { type SearchTarget } from './WorkspaceSearch';
 import { WorkdayButton, WorkspaceAvatar, WorkspaceBell } from './WorkspaceToolbarActions';
@@ -33,7 +34,7 @@ import { PaymentProgress, TaskProgress, taskStatusLabels } from './ProgressSecti
 import ProjectHubScreen from './ProjectHubScreen';
 import type { Task } from './tasks';
 import TeamOverviewScreen from './TeamOverviewScreen';
-import { colors, themedColor } from './theme';
+import { colors, layout } from './theme';
 import type { AuthorizedRequest, PaymentHistoryContext, Workspace } from './workspace';
 import type { WorkspaceSnapshot } from './workspaceEvents';
 
@@ -70,7 +71,8 @@ const paymentModes: ReadonlyArray<{ key: PaymentMode; title: string }> = [
 type RecordItem = Task | Payment;
 
 const fullNotifications = { key: 'notifications', title: 'Уведомления' } as const;
-type WebDestination = { key: FullWorkspaceSectionKey; entityId?: string };
+const fullHome = { key: 'home', title: 'Подробная сводка' } as const;
+type WebDestination = { key: FullWorkspaceSectionKey | 'home'; entityId?: string };
 
 const priorityLabels: Readonly<Record<string, string>> = {
   low: 'Низкий',
@@ -179,7 +181,8 @@ export default function WorkspaceScreen({
   const available = navigation.flatMap(group => group.items).filter(item => item.kind !== 'notifications');
   const home = getDockHome(workspace);
   const active = available.find(({ key }) => key === (activeKey ?? home)) ?? available[0];
-  const embeddedSection = active?.kind === 'web' || active?.kind === 'ai' ? active : undefined;
+  const embeddedSection = active?.kind === 'ai' || (active?.kind === 'web' && active.key !== 'home')
+    ? active : undefined;
   const recordsSection = active?.key === 'tasks' || active?.key === 'payments' ? active.key : undefined;
   const archiveMode = recordsSection === 'payments' && paymentMode !== 'active' ? paymentMode : null;
   const records: readonly RecordItem[] = archiveMode ? archive?.items ?? [] : recordsSection ? workspace?.[recordsSection] ?? [] : [];
@@ -196,7 +199,8 @@ export default function WorkspaceScreen({
   const notifications = workspace?.notifications;
   const fullSection = active?.kind === 'native' ? { key: active.moduleKey, title: active.title } : undefined;
   const fullWebSection = fullSection && fullSection.key === webDestination?.key ? fullSection
-    : workspace && webDestination?.key === 'notifications' ? fullNotifications : undefined;
+    : workspace && webDestination?.key === 'notifications' ? fullNotifications
+    : active?.key === 'home' && webDestination?.key === 'home' ? fullHome : undefined;
   const unread = notifications?.filter(item => !item.readAt).length ?? 0;
 
   useEffect(() => {
@@ -330,6 +334,11 @@ export default function WorkspaceScreen({
     }
     changeSection(item.key);
     if (item.key === 'messenger') setChatTarget({ id: null });
+  }
+
+  function openMessenger() {
+    changeSection('messenger');
+    setChatTarget({ id: null });
   }
 
   function finishClosingMenu() {
@@ -466,7 +475,20 @@ export default function WorkspaceScreen({
           setSelection({ section: 'payments', id: payment.id, summary: payment });
         }} />}
       <View style={styles.stage}>
-      {embeddedSection ? (
+      {active?.key === 'home' && workspace ? (
+        <WorkspaceHome workspace={workspace} error={workspaceError || signOutError} refreshing={loading}
+          busy={actionsDisabled} onRefresh={onRefresh}
+          onOpenTask={id => {
+            changeSection('tasks');
+            setSelection({ section: 'tasks', id });
+          }}
+          onTasks={() => changeSection('tasks')} onMessenger={openMessenger} onNotifications={showNotifications}
+          onNotification={item => {
+            if (notificationTarget(item)) void openNotification(item).catch(showNotifications);
+            else showNotifications();
+          }}
+          onFullOverview={() => setWebDestination({ key: 'home' })} />
+      ) : embeddedSection ? (
         <View style={styles.embedded}>
           {!fullWebSection && (
             <WorkspaceWebContent key={embeddedSection.key + ':' + embeddedRevision} section={embeddedSection}
@@ -521,7 +543,6 @@ export default function WorkspaceScreen({
               <Text accessibilityRole="header" style={selected ? styles.title : styles.sectionTitle}>
                 {selected?.title ?? active?.title ?? 'Рабочее пространство'}
               </Text>
-              {!selected && !!active && <View style={styles.sectionUnderline} />}
             </View>
             {selected?.id === submittedPaymentId && (
               <Text accessibilityLiveRegion="polite" style={styles.link}>Заявка отправлена на согласование.</Text>
@@ -635,7 +656,7 @@ export default function WorkspaceScreen({
       </View>
       <WorkspaceDock home={home} homeSelected={Boolean(home && active?.key === home)} messengerSelected={active?.key === 'messenger'}
         messengerEnabled={Boolean(workspace?.messenger)} onHome={() => { if (home) changeSection(home); }}
-        onSearch={() => setSearchOpen(true)} onMessenger={() => { changeSection('messenger'); setChatTarget({ id: null }); }}
+        onSearch={() => setSearchOpen(true)} onMessenger={openMessenger}
         onProfile={() => setProfileOpen(true)} />
       <WorkspaceSidebar visible={menuOpen} groups={navigation} activeKey={active?.key}
         profile={profile} initials={initials || '•'} unread={unread}
@@ -659,7 +680,7 @@ export default function WorkspaceScreen({
       )}
       {fullWebSection && <WorkspaceWebScreen key={fullWebSection.key} section={fullWebSection}
         entityId={webDestination?.entityId} visible={!returningToNotifications}
-        backLabel={'Назад к разделу «' + fullWebSection.title + '»'}
+        backLabel={fullWebSection.key === 'home' ? 'На главную' : 'Назад к разделу «' + fullWebSection.title + '»'}
         request={readDetails} onClose={closeWebSection} onDismiss={finishClosingWebSection} onSignOut={onSignOut} />}
     </WorkspaceBack>
     </FullWorkspaceRecordContext.Provider>
@@ -667,7 +688,7 @@ export default function WorkspaceScreen({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: themedColor('#E7F1F0', '#111C27') },
+  screen: { flex: 1, backgroundColor: colors.canvas },
   toolbar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 3,
     paddingHorizontal: 9, paddingBottom: 5,
@@ -679,17 +700,16 @@ const styles = StyleSheet.create({
   toolbarActions: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   iconButton: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   stage: { flex: 1 },
-  content: { flexGrow: 1, paddingHorizontal: 10, paddingTop: 4 },
+  content: { flexGrow: 1, paddingHorizontal: layout.inset, paddingTop: 12 },
   embedded: { flex: 1, backgroundColor: colors.canvas },
-  header: { gap: 8, marginBottom: 8 },
-  heading: { backgroundColor: colors.surface, borderRadius: 16, padding: 12, gap: 6 },
-  title: { color: colors.navy, fontSize: 23, fontWeight: '700' },
-  sectionHeading: { alignSelf: 'flex-start', gap: 7, paddingHorizontal: 9, paddingTop: 5, paddingBottom: 3 },
-  sectionTitle: { color: colors.navy, fontSize: 19, fontWeight: '600' },
-  sectionUnderline: { width: '100%', height: 3, backgroundColor: colors.turquoise, borderRadius: 2 },
+  header: { gap: layout.rowGap, marginBottom: layout.rowGap },
+  heading: { backgroundColor: colors.surface, borderRadius: layout.card, padding: layout.inset, gap: 4 },
+  title: { color: colors.ink, fontSize: 24, fontWeight: '600' },
+  sectionHeading: { paddingBottom: 8 },
+  sectionTitle: { color: colors.ink, fontSize: 28, fontWeight: '600' },
   search: {
     flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, minHeight: 44,
-    borderWidth: 1, borderColor: colors.line, borderRadius: 24, backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, borderRadius: layout.control, backgroundColor: colors.surface,
   },
   searchInput: { flex: 1, minHeight: 44, color: colors.navy, fontSize: 16 },
   taskTitle: { color: colors.link, fontSize: 16, fontWeight: '700' },
@@ -700,22 +720,22 @@ const styles = StyleSheet.create({
   fieldLabel: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   modeControl: {
     flexDirection: 'row', alignItems: 'stretch', gap: 3, padding: 3,
-    backgroundColor: colors.selected, borderRadius: 12,
+    backgroundColor: colors.selected, borderRadius: layout.control,
   },
-  modeButton: { flex: 1, justifyContent: 'center', minHeight: 44, paddingHorizontal: 4, borderRadius: 9 },
+  modeButton: { flex: 1, justifyContent: 'center', minHeight: layout.target, paddingHorizontal: 4, borderRadius: layout.control - 3 },
   modeText: { color: colors.navy, fontSize: 12, textAlign: 'center', fontWeight: '600' },
   modeSelected: { backgroundColor: colors.surface },
   modeSelectedText: { color: colors.link },
   loadMore: { alignSelf: 'center', justifyContent: 'center', minHeight: 44, marginTop: 8, paddingHorizontal: 12 },
   amount: { color: colors.navy, fontSize: 19, fontWeight: '700', fontVariant: ['tabular-nums'] },
   detailAmount: { color: colors.navy, fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  detailStack: { gap: 8 },
-  paymentOverview: { backgroundColor: colors.selected, borderRadius: 14, padding: 14, gap: 6 },
+  detailStack: { gap: layout.rowGap },
+  paymentOverview: { backgroundColor: colors.selected, borderRadius: layout.card, padding: layout.inset, gap: 8 },
   secondary: { color: colors.muted, fontSize: 13 },
   description: { color: colors.ink, fontSize: 15 },
   status: {
     flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%',
-    gap: 6, backgroundColor: colors.selected, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4,
+    gap: 6, backgroundColor: colors.selected, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4,
   },
   statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.turquoise },
   statusLabel: { flexShrink: 1, color: colors.link, fontSize: 12, fontWeight: '600' },
@@ -724,9 +744,9 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.55 },
   error: { color: colors.error, fontSize: 15 },
   card: {
-    backgroundColor: colors.surface, borderRadius: 14, padding: 12, gap: 6,
+    backgroundColor: colors.surface, borderRadius: layout.card, padding: layout.inset, gap: 8,
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   pressed: { backgroundColor: colors.selected },
-  separator: { height: 8 },
+  separator: { height: layout.rowGap },
 });

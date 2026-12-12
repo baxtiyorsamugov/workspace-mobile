@@ -27,5 +27,6 @@ pnpm ios
 - `pnpm exec expo export --platform ios` проверяет сборку JavaScript для iOS.
 - [Архитектура и интеграция](docs/architecture.md)
 - [Дорожная карта](docs/roadmap.md)
+- [Workspace 2.0 для iPhone](docs/workspace-2.md)
 - [Запуск и проверка пилота на iPhone](docs/ios-pilot.md)
 - [Правила для агентов](AGENTS.md) и [контекст для Codex](CODEX.md)
