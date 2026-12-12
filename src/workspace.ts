@@ -20,6 +20,7 @@ export type Workspace = {
   tasks: Task[] | null;
   calendar?: Calendar;
   incoming_letters?: IncomingLetterAccess;
+  mail?: { canEdit: boolean };
   taskViewer?: TaskViewer;
   grants?: { people: ReadonlyMap<string, string>; creators: readonly CreationPerson[] | null };
   payments: Payment[] | null;
@@ -113,6 +114,9 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
         canEdit: moduleAccess.some(entry => entry?.moduleKey === 'incoming_letters' && entry.permissions?.edit === true),
         people,
         activePeople: readCreationPeople(data.people),
+      } : undefined,
+      mail: canView('mail') ? {
+        canEdit: moduleAccess.some(entry => entry?.moduleKey === 'mail' && entry.permissions?.edit === true),
       } : undefined,
       taskViewer: typeof user?.id === 'string' && user.id ? {
         id: user.id,

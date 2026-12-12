@@ -11,7 +11,7 @@ const navigationGroups = [
   { title: 'Связь', items: [
     { kind: 'native', key: 'messenger', moduleKey: 'messenger', title: 'Мессенджер', icon: 'bubble.left.and.bubble.right' },
     { kind: 'native', key: 'incoming_letters', moduleKey: 'incoming_letters', title: 'Входящие письма', icon: 'tray' },
-    { kind: 'web', key: 'mail', title: 'Почта', icon: 'envelope' },
+    { kind: 'native', key: 'mail', moduleKey: 'mail', title: 'Почта', icon: 'envelope' },
     { kind: 'web', key: 'zoom_meetings', title: 'Zoom-конференции', icon: 'video' },
     { kind: 'web', key: 'telegram_access', title: 'Доступ к ботам', icon: 'person.badge.key' },
   ] },
