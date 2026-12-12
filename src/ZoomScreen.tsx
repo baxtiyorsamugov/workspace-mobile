@@ -296,7 +296,8 @@ function ZoomForm({ initial, registry, access, disabled, request, onClose, onFul
       const schedule = await request(loadZoomRegistry);
       const found = schedule.meetings.find(meeting => (initial ? meeting.id === initial.id : meeting.organizerId === access.viewerId)
         && Date.parse(meeting.startsAt) === start && meeting.topic === topic.trim() && meeting.description === description.trim()
-        && meeting.durationMinutes === minutes && meeting.participants.toSorted().join(',') === participants.toSorted().join(','));
+        && meeting.durationMinutes === minutes && meeting.participants.length === participants.length
+        && meeting.participants.every(id => participants.includes(id)));
       if (found?.status === 'scheduled') onSaved(found);
       else if (found?.status === 'provisioning') setError('Конференция ещё создаётся. Проверьте расписание чуть позже.');
       else {
