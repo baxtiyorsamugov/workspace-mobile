@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { aiModules, getDockHome, getWorkspaceNavigation, searchWorkspaceNavigation, workspaceSections } from '../src/workspaceSections.ts';
 
 const allSections = {
-  tasks: [], payments: [], projectAccess: {}, grants: {}, messenger: {}, feed: {}, teamOverview: {}, employees: true,
+  tasks: [], calendar: {}, payments: [], projectAccess: {}, grants: {}, messenger: {}, feed: {}, teamOverview: {}, employees: true,
   additionalSections: workspaceSections, aiModules,
 };
 
