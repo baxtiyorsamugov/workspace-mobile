@@ -46,11 +46,13 @@ export default function ZoomScreen({ access, disabled, request, selectedId, onOp
   const [form, setForm] = useState<'new' | ZoomMeeting>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [needsRead, setNeedsRead] = useState(false);
+  const [unconfirmedCancellation, setUnconfirmedCancellation] = useState<string>();
   const [openedAt, setOpenedAt] = useState(Date.now);
   const pending = useRef(false);
   const started = useRef(false);
   const selected = registry?.meetings.find(item => item.id === selectedId);
+  const needsRead = !!selected && selected.id === unconfirmedCancellation;
+  const mayShowForm = form === 'new' ? access.canCreate : !!form && access.canEdit && !!selected?.canEdit;
   const timezone = registry?.timezone ?? 'Asia/Tashkent';
   const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeZone: timezone });
   const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: timezone });
@@ -63,7 +65,7 @@ export default function ZoomScreen({ access, disabled, request, selectedId, onOp
     try {
       setRegistry(await request(loadZoomRegistry));
       setOpenedAt(Date.now());
-      setNeedsRead(false);
+      setUnconfirmedCancellation(undefined);
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 403) setRegistry(undefined);
       setError(zoomError(failure, 'Не удалось загрузить конференции.'));
@@ -83,11 +85,10 @@ export default function ZoomScreen({ access, disabled, request, selectedId, onOp
   function close() {
     if (pending.current) return;
     setError('');
-    setNeedsRead(false);
     if (selected?.status === 'cancelled') setScope('history');
     onOpen(null);
   }
-  useSectionBack(!!selectedId && !form, close);
+  useSectionBack(!!selectedId && !mayShowForm, close);
 
   function replace(meeting: ZoomMeeting) {
     setRegistry(current => current && { ...current,
@@ -103,7 +104,7 @@ export default function ZoomScreen({ access, disabled, request, selectedId, onOp
       replace(await request((origin, token) => cancelZoomMeeting(origin, token, meeting.id)));
       onUpdate();
     } catch (failure) {
-      setNeedsRead(true);
+      setUnconfirmedCancellation(meeting.id);
       setError(zoomError(failure, 'Сервер не подтвердил отмену. Обновите расписание перед повтором.'));
     } finally {
       pending.current = false;
@@ -111,7 +112,7 @@ export default function ZoomScreen({ access, disabled, request, selectedId, onOp
     }
   }
 
-  if (form && registry) return <ZoomForm initial={form === 'new' ? undefined : form}
+  if (form && registry && mayShowForm) return <ZoomForm initial={form === 'new' ? undefined : form}
     registry={registry} access={access} request={request} disabled={disabled}
     onFull={onFull} onClose={() => setForm(undefined)} onSaved={meeting => {
       replace(meeting);
@@ -152,7 +153,9 @@ export default function ZoomScreen({ access, disabled, request, selectedId, onOp
             { text: 'Отменить конференцию', style: 'destructive', onPress: () => void cancel(selected) },
           ])}><Text style={styles.error}>Отменить конференцию</Text></Pressable>}
       </> : registry && !error && <Text style={styles.meta}>Эта конференция сейчас недоступна в расписании.</Text>}
-      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      {!!(error || needsRead) && <Text accessibilityRole="alert" style={styles.error}>
+        {error || 'Обновите расписание, чтобы проверить статус отмены.'}
+      </Text>}
       {busy || (!registry && !error) ? <ActivityIndicator accessibilityLabel="Загрузка конференции" color={colors.link} />
         : <CreationButton title="Обновить расписание" disabled={disabled} onPress={() => void refresh()} />}
     </ScrollView>;
@@ -346,7 +349,7 @@ function ZoomForm({ initial, registry, access, disabled, request, onClose, onFul
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: layout.inset, paddingVertical: 12, gap: layout.rowGap },
+  content: { paddingHorizontal: layout.inset, paddingTop: 12, paddingBottom: 20, gap: layout.rowGap },
   header: { gap: 12, marginBottom: layout.rowGap },
   title: { color: colors.ink, fontSize: 28, fontWeight: '600' },
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
