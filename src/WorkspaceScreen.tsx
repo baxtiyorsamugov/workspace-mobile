@@ -25,6 +25,7 @@ import FullWorkspaceButton from './FullWorkspaceButton';
 import { FullWorkspaceRecordContext, type FullWorkspaceRecord } from './fullWorkspaceRecord';
 import FeedScreen from './FeedScreen';
 import GrantsScreen from './GrantsScreen';
+import IncomingLettersScreen from './IncomingLettersScreen';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
 import NotificationCenter, { NotificationBanner } from './NotificationCenter';
@@ -248,6 +249,9 @@ export default function WorkspaceScreen({
     if (item.section === 'calendar' && workspace?.calendar) {
       return { kind: 'calendar', id: id && workspace.calendar.events?.some(event => event.id === id) ? id : null } as const;
     }
+    if (item.section === 'incoming_letters' && workspace?.incoming_letters) {
+      return { kind: 'incoming_letters' } as const;
+    }
     const ai = workspace?.aiModules.find(module => module.key === item.section);
     if (ai) return { kind: 'ai', id: ai.key } as const;
     const other = workspace?.additionalSections.find(section => section.key === item.section);
@@ -262,6 +266,7 @@ export default function WorkspaceScreen({
     if (target?.kind === 'payments') return target.id ? 'Открыть заявку' : 'К заявкам';
     if (target?.kind === 'messenger') return target.id ? 'Открыть чат' : 'К чатам';
     if (target?.kind === 'calendar') return target.id ? 'Открыть событие' : 'К календарю';
+    if (target?.kind === 'incoming_letters') return 'К письмам';
   }
 
   async function openNotification(item: WorkspaceNotification) {
@@ -468,7 +473,7 @@ export default function WorkspaceScreen({
         </View>
       </View>
       {embeddedSection && !inlineTitle && <Text accessibilityRole="header" style={styles.separateTitle}>{embeddedSection.title}</Text>}
-      {fullSection && fullSection.key !== 'calendar' && <View style={styles.expandedActions}>
+      {fullSection && fullSection.key !== 'calendar' && fullSection.key !== 'incoming_letters' && <View style={styles.expandedActions}>
         <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />
       </View>}
       {banner && !notificationsOpen && !menuOpen && !profileOpen && !searchOpen && (
@@ -504,6 +509,18 @@ export default function WorkspaceScreen({
           disabled={actionsDisabled} refreshing={loading} error={workspaceError || signOutError}
           request={readDetails} onRefresh={onRefresh} onOpen={setCalendarEventId} onClose={() => setCalendarEventId(null)}
           onFull={() => setWebDestination({ key: 'calendar' })} onUpdate={onCalendarUpdate} />
+      ) : active?.key === 'incoming_letters' && workspace?.incoming_letters ? (
+        <IncomingLettersScreen access={workspace.incoming_letters} disabled={actionsDisabled} request={readDetails}
+          onFull={() => setWebDestination({ key: 'incoming_letters' })} onUpdate={onRefresh}
+          onOpenTask={id => {
+            if (!workspace.tasks?.some(task => task.id === id)) {
+              onRefresh();
+              return false;
+            }
+            changeSection('tasks');
+            setSelection({ section: 'tasks', id });
+            return true;
+          }} />
       ) : embeddedSection ? (
         <View style={styles.embedded}>
           {!fullWebSection && (

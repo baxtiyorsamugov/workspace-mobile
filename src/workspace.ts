@@ -3,6 +3,7 @@ import { readCalendarEvents, type Calendar } from './calendar';
 import { readCreationPeople, type CreationPerson } from './CreationFields';
 import { paymentEvents, type PaymentCreator } from './paymentCreation';
 import { readFeedPosts, type Feed } from './feed';
+import type { IncomingLetterAccess } from './incomingLetters';
 import { readMessenger, type Messenger } from './messenger';
 import { readNotifications, type WorkspaceNotification } from './notifications';
 import { readPayments, type Payment } from './payments';
@@ -18,6 +19,7 @@ export type PaymentHistoryContext = {
 export type Workspace = {
   tasks: Task[] | null;
   calendar?: Calendar;
+  incoming_letters?: IncomingLetterAccess;
   taskViewer?: TaskViewer;
   grants?: { people: ReadonlyMap<string, string>; creators: readonly CreationPerson[] | null };
   payments: Payment[] | null;
@@ -105,6 +107,12 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
         people,
         viewerId: typeof user?.id === 'string' ? user.id : '',
         canEdit: moduleAccess.some(entry => entry?.moduleKey === 'calendar' && entry.permissions?.edit === true),
+      } : undefined,
+      incoming_letters: canView('incoming_letters') ? {
+        viewerId: typeof user?.id === 'string' ? user.id : '',
+        canEdit: moduleAccess.some(entry => entry?.moduleKey === 'incoming_letters' && entry.permissions?.edit === true),
+        people,
+        activePeople: readCreationPeople(data.people),
       } : undefined,
       taskViewer: typeof user?.id === 'string' && user.id ? {
         id: user.id,
