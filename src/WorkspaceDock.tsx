@@ -29,7 +29,8 @@ export default function WorkspaceDock({ home, homeSelected, messengerSelected, m
         style={[StyleSheet.absoluteFill, styles.glass]} /> : <View style={[StyleSheet.absoluteFill, styles.fallback]} />}
       {tabs.map(tab => <Pressable key={tab.title} accessibilityRole="tab" accessibilityLabel={tab.title}
         accessibilityState={{ selected: tab.selected, disabled: tab.disabled }} disabled={tab.disabled}
-        onPress={tab.open} style={({ pressed }) => [styles.button, (pressed || tab.selected) && styles.selected, tab.disabled && styles.disabled]}>
+        onPress={tab.open}
+        style={({ pressed }) => [styles.button, tab.selected && styles.selected, pressed && styles.pressed, tab.disabled && styles.disabled]}>
         <SymbolView name={tab.icon} size={21} tintColor={tab.selected ? colors.link : colors.navy} accessible={false} />
         <Text style={[styles.label, tab.selected && styles.selectedLabel]}>{tab.title}</Text>
       </Pressable>)}
@@ -41,7 +42,7 @@ const styles = StyleSheet.create({
   footer: { paddingTop: 5, backgroundColor: colors.canvas, alignItems: 'center' },
   dock: {
     flexDirection: 'row', width: '100%', maxWidth: 520, alignItems: 'stretch',
-    borderRadius: 32, padding: 4, minHeight: 62,
+    borderRadius: 32, padding: 4, columnGap: 4, minHeight: 62,
     shadowColor: '#10243B', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.16, shadowRadius: 12,
   },
   glass: { borderRadius: 32 },
@@ -49,6 +50,7 @@ const styles = StyleSheet.create({
   button: { flex: 1, minHeight: 49, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, paddingHorizontal: 2, gap: 3, borderRadius: 27 },
   selected: { backgroundColor: themedColor('rgba(17, 113, 130, 0.14)', 'rgba(100, 216, 231, 0.16)') },
   selectedLabel: { color: colors.link, fontWeight: '800' },
+  pressed: { opacity: 0.7 },
   label: { color: colors.navy, textAlign: 'center', fontSize: 10, fontWeight: '700' },
   disabled: { opacity: 0.42 },
 });
