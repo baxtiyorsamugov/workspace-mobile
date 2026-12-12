@@ -22,6 +22,7 @@ const scopes = [
 ] as const;
 
 const scopeLabels = { central: 'Центральный аппарат', hudud: 'Территориальное подразделение' } as const;
+const duplicateTelegramId = 'Telegram ID уже относится к другому сотруднику.';
 
 type Props = {
   departments: ReadonlyMap<string, BotDepartment>;
@@ -33,6 +34,7 @@ function message(failure: unknown, fallback: string) {
   if (failure instanceof ApiError) {
     if (failure.status === 403) return 'Управление ботами доступно в режиме администратора.';
     if (failure.status === 404) return 'Активный сотрудник больше недоступен.';
+    if (failure.status === 409 && failure.detail === duplicateTelegramId) return duplicateTelegramId;
     if ([409, 422].includes(failure.status) && /^[А-ЯЁ]/.test(failure.detail)) return failure.detail;
   }
   return fallback;
@@ -198,7 +200,7 @@ function AccessEditor({ person, registry, departments, request, disabled, onClos
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 403) onDenied();
       else {
-        const duplicate = failure instanceof ApiError && failure.status === 409 && failure.detail.startsWith('Telegram ID уже относится');
+        const duplicate = failure instanceof ApiError && failure.status === 409 && failure.detail === duplicateTelegramId;
         if (!duplicate && (!(failure instanceof ApiError) || [404, 409].includes(failure.status) || failure.status >= 500)) {
           setNeedsRead(true);
         }
