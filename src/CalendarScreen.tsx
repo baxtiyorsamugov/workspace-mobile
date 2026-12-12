@@ -63,14 +63,15 @@ function CalendarIcon({ name }: { name: SFSymbol }) {
 function AgendaRow({ event, day, open }: { event: CalendarEvent; day: number; open: () => void }) {
   const time = eventTime(event, day);
   const detail = [time, event.location].filter(Boolean).join(' · ');
+  const awaiting = event.status === 'scheduled' && event.canRespond && event.attendance === 'pending';
   return <Pressable accessibilityRole="button" accessibilityLabel={event.title}
-    accessibilityHint={detail} onPress={open} style={({ pressed }) => [styles.row, pressed && styles.selected]}>
+    accessibilityValue={{ text: awaiting ? detail + ' · Ожидает ответа' : detail }}
+    onPress={open} style={({ pressed }) => [styles.row, pressed && styles.selected]}>
     <CalendarIcon name={(categories[event.eventType] ?? general).icon} />
     <View style={styles.copy}>
       <Text style={styles.rowTitle}>{event.title}</Text>
       <Text style={styles.meta}>{detail}</Text>
-      {event.status === 'scheduled' && event.canRespond && event.attendance === 'pending' &&
-        <Text style={styles.status}>Ожидает ответа</Text>}
+      {awaiting && <Text style={styles.status}>Ожидает ответа</Text>}
     </View>
     <SymbolView name="chevron.right" size={14} tintColor={colors.muted} accessible={false} />
   </Pressable>;
@@ -203,7 +204,7 @@ function EventDetail({ event, calendar, disabled, request, onUpdate, onRefresh, 
   }
 
   return <ScrollView contentContainerStyle={styles.detail}>
-    <Pressable accessibilityRole="button" onPress={onClose} style={styles.action}>
+    <Pressable accessibilityRole="button" accessibilityLabel="К календарю" onPress={onClose} style={styles.action}>
       <SymbolView name="chevron.left" size={14} tintColor={colors.link} accessible={false} />
       <Text style={styles.link}>К календарю</Text>
     </Pressable>
