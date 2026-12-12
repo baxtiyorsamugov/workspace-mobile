@@ -10,6 +10,7 @@ import { readPayments, type Payment } from './payments';
 import type { ProjectAccess } from './projects';
 import { readTasks, type Task, type TaskViewer } from './tasks';
 import { aiModules, workspaceSections, type AiModule, type WorkspaceSection } from './workspaceSections';
+import type { ZoomAccess } from './zoomMeetings';
 
 export type PaymentHistoryContext = {
   people: ReadonlyMap<string, string>;
@@ -21,6 +22,7 @@ export type Workspace = {
   calendar?: Calendar;
   incoming_letters?: IncomingLetterAccess;
   mail?: { canEdit: boolean };
+  zoom_meetings?: ZoomAccess;
   taskViewer?: TaskViewer;
   grants?: { people: ReadonlyMap<string, string>; creators: readonly CreationPerson[] | null };
   payments: Payment[] | null;
@@ -117,6 +119,12 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       } : undefined,
       mail: canView('mail') ? {
         canEdit: moduleAccess.some(entry => entry?.moduleKey === 'mail' && entry.permissions?.edit === true),
+      } : undefined,
+      zoom_meetings: canView('zoom_meetings') ? {
+        viewerId: typeof user?.id === 'string' ? user.id : '',
+        canCreate: moduleAccess.some(entry => entry?.moduleKey === 'zoom_meetings' && entry.permissions?.create === true),
+        canEdit: moduleAccess.some(entry => entry?.moduleKey === 'zoom_meetings' && entry.permissions?.edit === true),
+        people: readCreationPeople(data.people),
       } : undefined,
       taskViewer: typeof user?.id === 'string' && user.id ? {
         id: user.id,

@@ -27,6 +27,7 @@ import FeedScreen from './FeedScreen';
 import GrantsScreen from './GrantsScreen';
 import IncomingLettersScreen from './IncomingLettersScreen';
 import MailScreen from './MailScreen';
+import ZoomScreen from './ZoomScreen';
 import type { ChatUpdate } from './messenger';
 import MessengerScreen from './MessengerScreen';
 import NotificationCenter, { NotificationBanner } from './NotificationCenter';
@@ -165,11 +166,13 @@ export default function WorkspaceScreen({
   const [returningToNotifications, setReturningToNotifications] = useState(false);
   const [webDestination, setWebDestination] = useState<WebDestination>();
   const [mailRevision, setMailRevision] = useState(0);
+  const [zoomRevision, setZoomRevision] = useState(0);
   const fullRecord = useRef<FullWorkspaceRecord | null>(null);
   const [banner, setBanner] = useState<WorkspaceNotification | null>(null);
   const seenNotices = useRef<Set<string> | null>(null);
   const [chatTarget, setChatTarget] = useState<{ id: string | null }>();
   const [calendarEventId, setCalendarEventId] = useState<string | null>(null);
+  const [zoomMeetingId, setZoomMeetingId] = useState<string | null>(null);
   const [activeKey, setActiveKey] = useState<Section>();
   const [embeddedRevision, setEmbeddedRevision] = useState(0);
   const previousSections = useRef<Section[]>([]);
@@ -255,6 +258,7 @@ export default function WorkspaceScreen({
       return { kind: 'incoming_letters' } as const;
     }
     if (item.section === 'mail' && workspace?.mail) return { kind: 'mail' } as const;
+    if (item.section === 'zoom_meetings' && workspace?.zoom_meetings) return { kind: 'zoom_meetings', id } as const;
     const ai = workspace?.aiModules.find(module => module.key === item.section);
     if (ai) return { kind: 'ai', id: ai.key } as const;
     const other = workspace?.additionalSections.find(section => section.key === item.section);
@@ -271,6 +275,7 @@ export default function WorkspaceScreen({
     if (target?.kind === 'calendar') return target.id ? 'Открыть событие' : 'К календарю';
     if (target?.kind === 'incoming_letters') return 'К письмам';
     if (target?.kind === 'mail') return 'К почте';
+    if (target?.kind === 'zoom_meetings') return target.id ? 'Открыть конференцию' : 'К конференциям';
   }
 
   async function openNotification(item: WorkspaceNotification) {
@@ -283,6 +288,7 @@ export default function WorkspaceScreen({
       if (target.kind === 'messenger') setChatTarget({ id: target.id });
       if (target.kind === 'tasks' && target.id) setSelection({ section: 'tasks', id: target.id });
       if (target.kind === 'calendar') setCalendarEventId(target.id);
+      if (target.kind === 'zoom_meetings') setZoomMeetingId(target.id);
       if (target.kind === 'payments') {
         setPaymentMode('active');
         if (target.id) setSelection({ section: 'payments', id: target.id });
@@ -340,6 +346,7 @@ export default function WorkspaceScreen({
     list.current?.scrollToOffset({ offset: 0, animated: false });
     setSelection(null);
     setCalendarEventId(null);
+    setZoomMeetingId(null);
     setOpenedFromTeam(false);
     if (active?.key !== key) setQuery('');
     setActiveKey(key);
@@ -404,6 +411,7 @@ export default function WorkspaceScreen({
       return;
     }
     if (fullWebSection?.key === 'mail') setMailRevision(value => value + 1);
+    if (fullWebSection?.key === 'zoom_meetings') setZoomRevision(value => value + 1);
     setWebDestination(undefined);
     onRefresh();
   }
@@ -478,7 +486,7 @@ export default function WorkspaceScreen({
         </View>
       </View>
       {embeddedSection && !inlineTitle && <Text accessibilityRole="header" style={styles.separateTitle}>{embeddedSection.title}</Text>}
-      {fullSection && fullSection.key !== 'calendar' && fullSection.key !== 'incoming_letters' && fullSection.key !== 'mail' && <View style={styles.expandedActions}>
+      {fullSection && !['calendar', 'incoming_letters', 'mail', 'zoom_meetings'].includes(fullSection.key) && <View style={styles.expandedActions}>
         <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />
       </View>}
       {banner && !notificationsOpen && !menuOpen && !profileOpen && !searchOpen && (
@@ -529,6 +537,10 @@ export default function WorkspaceScreen({
       ) : active?.key === 'mail' && workspace?.mail ? (
         <MailScreen key={mailRevision} canEdit={workspace.mail.canEdit} disabled={actionsDisabled} request={readDetails}
           onFull={() => setWebDestination({ key: 'mail' })} />
+      ) : active?.key === 'zoom_meetings' && workspace?.zoom_meetings ? (
+        <ZoomScreen key={zoomRevision} access={workspace.zoom_meetings} disabled={actionsDisabled} request={readDetails}
+          selectedId={zoomMeetingId} onOpen={setZoomMeetingId}
+          onFull={() => setWebDestination({ key: 'zoom_meetings' })} onUpdate={onRefresh} />
       ) : embeddedSection ? (
         <View style={styles.embedded}>
           {!fullWebSection && (
