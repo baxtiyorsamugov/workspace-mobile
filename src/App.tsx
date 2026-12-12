@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { ApiError, apiOrigin } from './api';
 import { refreshSession, type Session, signIn, signOut } from './auth';
+import type { CalendarEvent } from './calendar';
 import type { FeedPost } from './feed';
 import type { ChatUpdate } from './messenger';
 import { markAllNotificationsRead, markNotificationRead, type WorkspaceNotification } from './notifications';
@@ -212,6 +213,14 @@ export default function App() {
       ? { ...current, tasks: current.tasks.map(item => item.id === task.id ? task : item) } : current);
   }
 
+  function updateCalendar(event: CalendarEvent) {
+    setWorkspace(current => {
+      if (!current?.calendar?.events) return current;
+      const events = current.calendar.events.map(item => item.id === event.id ? event : item);
+      return { ...current, calendar: { ...current.calendar, events } };
+    });
+  }
+
   async function readNotification(item: WorkspaceNotification) {
     if (item.readAt) return;
     const updated = await readDetails((api, token) => markNotificationRead(api, token, item.id));
@@ -375,7 +384,7 @@ export default function App() {
         readingDetails={readingDetails} readDetails={readDetails}
         signingOut={action === 'signing-out'} workspaceError={workspaceError} signOutError={message}
         onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask}
-        onPaymentUpdate={updatePayment} onFeedUpdate={updateFeedPost} liveUpdate={liveUpdate}
+        onPaymentUpdate={updatePayment} onFeedUpdate={updateFeedPost} onCalendarUpdate={updateCalendar} liveUpdate={liveUpdate}
         onNotificationRead={readNotification} onNotificationsReadAll={readAllNotifications} onAdminMode={setAdminMode} />
     );
   }

@@ -4,7 +4,7 @@ const navigationGroups = [
   { title: 'Обзор', items: [
     { kind: 'web', key: 'home', title: 'Главная', icon: 'house' },
     { kind: 'native', key: 'tasks', moduleKey: 'tasks', title: 'Задачи', icon: 'checklist' },
-    { kind: 'web', key: 'calendar', title: 'Календарь', icon: 'calendar' },
+    { kind: 'native', key: 'calendar', moduleKey: 'calendar', title: 'Календарь', icon: 'calendar' },
     { kind: 'notifications', key: 'notifications', title: 'Уведомления', icon: 'bell' },
     { kind: 'native', key: 'feed', moduleKey: 'feed', title: 'Лента', icon: 'newspaper' },
   ] },

@@ -15,6 +15,8 @@ import {
   getDockHome, getWorkspaceNavigation, type FullWorkspaceSectionKey, type WorkspaceDestination, type WorkspaceNavigationItem,
 } from './workspaceSections';
 import { ApiError } from './api';
+import type { CalendarEvent } from './calendar';
+import CalendarScreen from './CalendarScreen';
 import { CreationButton } from './CreationFields';
 import type { Profile } from './auth';
 import EmployeesScreen from './EmployeesScreen';
@@ -52,6 +54,7 @@ type Props = {
   onAdminMode: (enabled: boolean) => Promise<void>;
   onChatUpdate: (id: string, patch: ChatUpdate) => void;
   onTaskUpdate: (task: Task) => void;
+  onCalendarUpdate: (event: CalendarEvent) => void;
   onFeedUpdate: (post: FeedPost) => void;
   liveUpdate?: WorkspaceSnapshot;
   onNotificationRead: (item: WorkspaceNotification) => Promise<void>;
@@ -142,7 +145,8 @@ function Status({ label }: { label: string }) {
 
 export default function WorkspaceScreen({
   profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError,
-  onRefresh, onSignOut, onAdminMode, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, liveUpdate, onNotificationRead, onNotificationsReadAll,
+  onRefresh, onSignOut, onAdminMode, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, onCalendarUpdate,
+  liveUpdate, onNotificationRead, onNotificationsReadAll,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { fontScale, width } = useWindowDimensions();
@@ -162,6 +166,7 @@ export default function WorkspaceScreen({
   const [banner, setBanner] = useState<WorkspaceNotification | null>(null);
   const seenNotices = useRef<Set<string> | null>(null);
   const [chatTarget, setChatTarget] = useState<{ id: string | null }>();
+  const [calendarEventId, setCalendarEventId] = useState<string | null>(null);
   const [activeKey, setActiveKey] = useState<Section>();
   const [embeddedRevision, setEmbeddedRevision] = useState(0);
   const previousSections = useRef<Section[]>([]);
@@ -240,6 +245,9 @@ export default function WorkspaceScreen({
     if (item.section === 'messenger' && workspace?.messenger) {
       return { kind: 'messenger', id: id && workspace.messenger.chats.some(chat => chat.id === id) ? id : null } as const;
     }
+    if (item.section === 'calendar' && workspace?.calendar) {
+      return { kind: 'calendar', id: id && workspace.calendar.events?.some(event => event.id === id) ? id : null } as const;
+    }
     const ai = workspace?.aiModules.find(module => module.key === item.section);
     if (ai) return { kind: 'ai', id: ai.key } as const;
     const other = workspace?.additionalSections.find(section => section.key === item.section);
@@ -253,6 +261,7 @@ export default function WorkspaceScreen({
     if (target?.kind === 'tasks') return target.id ? 'Открыть задачу' : 'К задачам';
     if (target?.kind === 'payments') return target.id ? 'Открыть заявку' : 'К заявкам';
     if (target?.kind === 'messenger') return target.id ? 'Открыть чат' : 'К чатам';
+    if (target?.kind === 'calendar') return target.id ? 'Открыть событие' : 'К календарю';
   }
 
   async function openNotification(item: WorkspaceNotification) {
@@ -264,6 +273,7 @@ export default function WorkspaceScreen({
       changeSection(target.kind);
       if (target.kind === 'messenger') setChatTarget({ id: target.id });
       if (target.kind === 'tasks' && target.id) setSelection({ section: 'tasks', id: target.id });
+      if (target.kind === 'calendar') setCalendarEventId(target.id);
       if (target.kind === 'payments') {
         setPaymentMode('active');
         if (target.id) setSelection({ section: 'payments', id: target.id });
@@ -320,6 +330,7 @@ export default function WorkspaceScreen({
     }
     list.current?.scrollToOffset({ offset: 0, animated: false });
     setSelection(null);
+    setCalendarEventId(null);
     setOpenedFromTeam(false);
     if (active?.key !== key) setQuery('');
     setActiveKey(key);
@@ -457,7 +468,7 @@ export default function WorkspaceScreen({
         </View>
       </View>
       {embeddedSection && !inlineTitle && <Text accessibilityRole="header" style={styles.separateTitle}>{embeddedSection.title}</Text>}
-      {fullSection && <View style={styles.expandedActions}>
+      {fullSection && fullSection.key !== 'calendar' && <View style={styles.expandedActions}>
         <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />
       </View>}
       {banner && !notificationsOpen && !menuOpen && !profileOpen && !searchOpen && (
@@ -488,6 +499,11 @@ export default function WorkspaceScreen({
             else showNotifications();
           }}
           onFullOverview={() => setWebDestination({ key: 'home' })} />
+      ) : active?.key === 'calendar' && workspace?.calendar ? (
+        <CalendarScreen calendar={workspace.calendar} activeEvent={workspace.calendar.events?.find(event => event.id === calendarEventId)}
+          disabled={actionsDisabled} refreshing={loading} error={workspaceError || signOutError}
+          request={readDetails} onRefresh={onRefresh} onOpen={setCalendarEventId} onClose={() => setCalendarEventId(null)}
+          onFull={() => setWebDestination({ key: 'calendar' })} onUpdate={onCalendarUpdate} />
       ) : embeddedSection ? (
         <View style={styles.embedded}>
           {!fullWebSection && (

@@ -1,4 +1,5 @@
 import { request } from './api';
+import { readCalendarEvents, type Calendar } from './calendar';
 import { readCreationPeople, type CreationPerson } from './CreationFields';
 import { paymentEvents, type PaymentCreator } from './paymentCreation';
 import { readFeedPosts, type Feed } from './feed';
@@ -16,6 +17,7 @@ export type PaymentHistoryContext = {
 
 export type Workspace = {
   tasks: Task[] | null;
+  calendar?: Calendar;
   taskViewer?: TaskViewer;
   grants?: { people: ReadonlyMap<string, string>; creators: readonly CreationPerson[] | null };
   payments: Payment[] | null;
@@ -98,6 +100,12 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
         adminMode: typeof user.adminModeEnabled === 'boolean' ? user.adminModeEnabled : undefined,
       } : undefined,
       tasks: canView('tasks') ? readTasks(data.tasks) : null,
+      calendar: canView('calendar') ? {
+        events: readCalendarEvents(data.calendarEvents),
+        people,
+        viewerId: typeof user?.id === 'string' ? user.id : '',
+        canEdit: moduleAccess.some(entry => entry?.moduleKey === 'calendar' && entry.permissions?.edit === true),
+      } : undefined,
       taskViewer: typeof user?.id === 'string' && user.id ? {
         id: user.id,
         role: typeof user.role === 'string' ? user.role : undefined,
