@@ -17,7 +17,7 @@ const navigationGroups = [
   ] },
   { title: 'Проекты и финансы', items: [
     { kind: 'native', key: 'projectAccess', moduleKey: 'project_hub', title: 'Проекты', icon: 'folder' },
-    { kind: 'web', key: 'projects', title: 'Список проектов', icon: 'list.bullet.rectangle' },
+    { kind: 'native', key: 'projects', moduleKey: 'projects', title: 'Список проектов', icon: 'list.bullet.rectangle' },
     { kind: 'native', key: 'payments', moduleKey: 'payment_requests', title: 'Заявки на оплату', icon: 'creditcard' },
     { kind: 'native', key: 'grants', moduleKey: 'grants', title: 'Гранты', icon: 'trophy' },
     { kind: 'web', key: 'project_funding', title: 'Проектные заявки', icon: 'doc.text' },

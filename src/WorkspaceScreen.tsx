@@ -38,6 +38,8 @@ import PaymentCreateForm from './PaymentCreateForm';
 import PaymentReview from './PaymentReview';
 import { PaymentProgress, TaskProgress, taskStatusLabels } from './ProgressSections';
 import ProjectHubScreen from './ProjectHubScreen';
+import type { RegisterProject } from './projectRegister';
+import ProjectRegisterScreen from './ProjectRegisterScreen';
 import type { Task } from './tasks';
 import TeamOverviewScreen from './TeamOverviewScreen';
 import { colors, layout } from './theme';
@@ -59,6 +61,7 @@ type Props = {
   onChatUpdate: (id: string, patch: ChatUpdate) => void;
   onTaskUpdate: (task: Task) => void;
   onCalendarUpdate: (event: CalendarEvent) => void;
+  onRegisterUpdate: (project: RegisterProject) => void;
   onFeedUpdate: (post: FeedPost) => void;
   liveUpdate?: WorkspaceSnapshot;
   onNotificationRead: (item: WorkspaceNotification) => Promise<void>;
@@ -149,7 +152,7 @@ function Status({ label }: { label: string }) {
 
 export default function WorkspaceScreen({
   profile, workspace, loading, signingOut, readingDetails, readDetails, workspaceError, signOutError,
-  onRefresh, onSignOut, onAdminMode, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, onCalendarUpdate,
+  onRefresh, onSignOut, onAdminMode, onChatUpdate, onTaskUpdate, onPaymentUpdate, onFeedUpdate, onCalendarUpdate, onRegisterUpdate,
   liveUpdate, onNotificationRead, onNotificationsReadAll,
 }: Props) {
   const insets = useSafeAreaInsets();
@@ -173,6 +176,7 @@ export default function WorkspaceScreen({
   const seenNotices = useRef<Set<string> | null>(null);
   const [chatTarget, setChatTarget] = useState<{ id: string | null }>();
   const [calendarEventId, setCalendarEventId] = useState<string | null>(null);
+  const [registerProjectId, setRegisterProjectId] = useState<string | null>(null);
   const [zoomMeetingId, setZoomMeetingId] = useState<string | null>(null);
   const [activeKey, setActiveKey] = useState<Section>();
   const [embeddedRevision, setEmbeddedRevision] = useState(0);
@@ -206,6 +210,7 @@ export default function WorkspaceScreen({
     const fields = 'amount' in item ? [item.number, item.title, item.purpose] : [item.title, item.project];
     return fields.some(field => field.toLocaleLowerCase().includes(search));
   }) : records;
+  const registerProject = workspace?.projects?.items?.find(project => project.id === registerProjectId);
   const actionsDisabled = signingOut || loading || readingDetails;
   const initials = profile.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const notifications = workspace?.notifications;
@@ -255,6 +260,9 @@ export default function WorkspaceScreen({
     if (item.section === 'calendar' && workspace?.calendar) {
       return { kind: 'calendar', id: id && workspace.calendar.events?.some(event => event.id === id) ? id : null } as const;
     }
+    if (item.section === 'projects' && workspace?.projects) {
+      return { kind: 'projects', id: id && workspace.projects.items?.some(project => project.id === id) ? id : null } as const;
+    }
     if (item.section === 'incoming_letters' && workspace?.incoming_letters) {
       return { kind: 'incoming_letters' } as const;
     }
@@ -274,6 +282,7 @@ export default function WorkspaceScreen({
     if (target?.kind === 'payments') return target.id ? 'Открыть заявку' : 'К заявкам';
     if (target?.kind === 'messenger') return target.id ? 'Открыть чат' : 'К чатам';
     if (target?.kind === 'calendar') return target.id ? 'Открыть событие' : 'К календарю';
+    if (target?.kind === 'projects') return target.id ? 'Открыть проект' : 'К списку проектов';
     if (target?.kind === 'incoming_letters') return 'К письмам';
     if (target?.kind === 'mail') return 'К почте';
     if (target?.kind === 'zoom_meetings') return target.id ? 'Открыть конференцию' : 'К конференциям';
@@ -289,6 +298,7 @@ export default function WorkspaceScreen({
       if (target.kind === 'messenger') setChatTarget({ id: target.id });
       if (target.kind === 'tasks' && target.id) setSelection({ section: 'tasks', id: target.id });
       if (target.kind === 'calendar') setCalendarEventId(target.id);
+      if (target.kind === 'projects') setRegisterProjectId(target.id);
       if (target.kind === 'zoom_meetings') setZoomMeetingId(target.id);
       if (target.kind === 'payments') {
         setPaymentMode('active');
@@ -348,6 +358,7 @@ export default function WorkspaceScreen({
     setSelection(null);
     setCalendarEventId(null);
     setZoomMeetingId(null);
+    setRegisterProjectId(null);
     setOpenedFromTeam(false);
     if (active?.key !== key) setQuery('');
     setActiveKey(key);
@@ -487,7 +498,7 @@ export default function WorkspaceScreen({
         </View>
       </View>
       {embeddedSection && !inlineTitle && <Text accessibilityRole="header" style={styles.separateTitle}>{embeddedSection.title}</Text>}
-      {fullSection && !['calendar', 'incoming_letters', 'mail', 'zoom_meetings', 'telegram_access'].includes(fullSection.key) && <View style={styles.expandedActions}>
+      {fullSection && !['calendar', 'incoming_letters', 'mail', 'zoom_meetings', 'telegram_access', 'projects'].includes(fullSection.key) && <View style={styles.expandedActions}>
         <FullWorkspaceButton disabled={actionsDisabled} onPress={openFullSection} />
       </View>}
       {banner && !notificationsOpen && !menuOpen && !profileOpen && !searchOpen && (
@@ -558,6 +569,19 @@ export default function WorkspaceScreen({
             changeSection('tasks');
             setOpenedFromTeam(true);
             setSelection({ section: 'tasks', id });
+          }} />
+      ) : active?.key === 'projects' && workspace?.projects ? (
+        <ProjectRegisterScreen access={workspace.projects}
+          activeProject={registerProject}
+          disabled={actionsDisabled} refreshing={loading} error={workspaceError || signOutError}
+          request={readDetails} onRefresh={onRefresh}
+          onOpen={setRegisterProjectId} onClose={() => setRegisterProjectId(null)}
+          onFull={() => setWebDestination({ key: 'projects' })} onUpdate={onRegisterUpdate}
+          canOpenChat={Boolean(registerProject?.chatId && workspace.messenger?.chats.some(chat => chat.id === registerProject.chatId))}
+          onChat={id => {
+            if (!workspace.messenger?.chats.some(chat => chat.id === id)) return;
+            changeSection('messenger');
+            setChatTarget({ id });
           }} />
       ) : active?.key === 'projectAccess' && workspace?.projectAccess ? (
         <ProjectHubScreen access={workspace.projectAccess} disabled={actionsDisabled}

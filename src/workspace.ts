@@ -8,6 +8,7 @@ import type { IncomingLetterAccess } from './incomingLetters';
 import { readMessenger, type Messenger } from './messenger';
 import { readNotifications, type WorkspaceNotification } from './notifications';
 import { readPayments, type Payment } from './payments';
+import { readProjectLabels, readRegisterProjects, type ProjectRegister } from './projectRegister';
 import type { ProjectAccess } from './projects';
 import { readTasks, type Task, type TaskViewer } from './tasks';
 import { aiModules, workspaceSections, type AiModule, type WorkspaceSection } from './workspaceSections';
@@ -40,6 +41,7 @@ export type Workspace = {
   account?: { jobTitle?: string; teamHome: boolean; adminMode?: boolean };
   paymentHistory?: PaymentHistoryContext;
   projectAccess?: ProjectAccess;
+  projects?: ProjectRegister;
 };
 
 export type AuthorizedRequest = <T>(load: (origin: string, token: string) => Promise<T>) => Promise<T>;
@@ -97,7 +99,10 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
     const people = workspacePeople(data.people);
     const feed = moduleAccess.find(entry => entry?.moduleKey === 'feed')?.permissions;
     const botPermissions = moduleAccess.find(entry => entry?.moduleKey === 'telegram_access')?.permissions;
+    const projectPermissions = moduleAccess.find(entry => entry?.moduleKey === 'projects')?.permissions;
     const user = data.currentUser;
+    const projectAdministrator = ['admin', 'superadmin'].includes(user?.role);
+    const projectManager = user?.role === 'manager' || projectAdministrator;
     const jobTitle = typeof user?.jobTitle === 'string' ? user.jobTitle : undefined;
 
     return {
@@ -157,6 +162,17 @@ export function loadWorkspace(origin: string, accessToken: string): Promise<Work
       employees: canView('employees') ? true : undefined,
       additionalSections: workspaceSections.filter(section => section.key === 'settings' || section.key === 'support' || canView(section.key)),
       notifications: readNotifications(data.notifications),
+      projects: projectPermissions?.view === true ? {
+        items: readRegisterProjects(data.projects),
+        people,
+        activePeople: readCreationPeople(data.people),
+        labels: readProjectLabels(data.projectWorkflow),
+        viewerId: typeof user?.id === 'string' ? user.id : '',
+        canCreate: projectManager && projectPermissions.create === true,
+        canEdit: projectManager && projectPermissions.edit === true,
+        isAdministrator: projectAdministrator,
+        canManageWorkflow: projectAdministrator && projectPermissions.admin === true && Boolean(data.projectWorkflow),
+      } : undefined,
       projectAccess: canView('project_hub') ? {
         viewerId: typeof user?.id === 'string' ? user.id : '',
         people,

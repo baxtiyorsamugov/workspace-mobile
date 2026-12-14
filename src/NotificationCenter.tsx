@@ -18,6 +18,7 @@ const categories = {
   tasks: { label: 'Задачи', icon: 'checklist', tint: '#385788', background: '#EAF0FC' },
   payment_requests: { label: 'Оплата', icon: 'creditcard', tint: '#745522', background: '#FAF0DC' },
   messenger: { label: 'Мессенджер', icon: 'bubble.left', tint: colors.link, background: colors.selected },
+  projects: { label: 'Список проектов', icon: 'folder', tint: colors.link, background: colors.selected },
   ai_referent: { label: 'AI Referent', icon: 'doc.text', tint: '#655188', background: '#F0EAF8' },
   ai_hisobot: { label: 'AI Hisobot', icon: 'chart.bar', tint: '#655188', background: '#F0EAF8' },
   ai_monthly_reports: { label: 'Ойлик ҳисоботлар', icon: 'calendar', tint: '#655188', background: '#F0EAF8' },
