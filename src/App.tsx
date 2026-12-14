@@ -12,6 +12,7 @@ import type { FeedPost } from './feed';
 import type { ChatUpdate } from './messenger';
 import { markAllNotificationsRead, markNotificationRead, type WorkspaceNotification } from './notifications';
 import type { Payment } from './payments';
+import type { RegisterProject } from './projectRegister';
 import { clearSavedRefreshToken, loadSavedRefreshToken, saveRefreshToken } from './savedSession';
 import type { Task } from './tasks';
 import { loadWorkspace, type AuthorizedRequest, type Workspace } from './workspace';
@@ -221,6 +222,18 @@ export default function App() {
     });
   }
 
+  function updateRegister(project: RegisterProject) {
+    setWorkspace(current => {
+      if (!current?.projects?.items) return current;
+      const currentItem = current.projects.items.find(item => item.id === project.id);
+      if (currentItem && Date.parse(currentItem.updatedAt) > Date.parse(project.updatedAt)) return current;
+      const items = currentItem
+        ? current.projects.items.map(item => item.id === project.id ? project : item)
+        : [project, ...current.projects.items];
+      return { ...current, projects: { ...current.projects, items } };
+    });
+  }
+
   async function readNotification(item: WorkspaceNotification) {
     if (item.readAt) return;
     const updated = await readDetails((api, token) => markNotificationRead(api, token, item.id));
@@ -384,7 +397,7 @@ export default function App() {
         readingDetails={readingDetails} readDetails={readDetails}
         signingOut={action === 'signing-out'} workspaceError={workspaceError} signOutError={message}
         onRefresh={reload} onSignOut={endSession} onChatUpdate={updateChat} onTaskUpdate={updateTask}
-        onPaymentUpdate={updatePayment} onFeedUpdate={updateFeedPost} onCalendarUpdate={updateCalendar} liveUpdate={liveUpdate}
+        onPaymentUpdate={updatePayment} onFeedUpdate={updateFeedPost} onCalendarUpdate={updateCalendar} onRegisterUpdate={updateRegister} liveUpdate={liveUpdate}
         onNotificationRead={readNotification} onNotificationsReadAll={readAllNotifications} onAdminMode={setAdminMode} />
     );
   }

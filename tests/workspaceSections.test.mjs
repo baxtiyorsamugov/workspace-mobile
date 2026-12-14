@@ -4,7 +4,7 @@ import { aiModules, getDockHome, getWorkspaceNavigation, searchWorkspaceNavigati
 
 const allSections = {
   tasks: [], calendar: {}, incoming_letters: {}, mail: {}, zoom_meetings: {}, telegram_access: new Map(),
-  payments: [], projectAccess: {}, grants: {},
+  payments: [], projectAccess: {}, projects: {}, grants: {},
   messenger: {}, feed: {}, teamOverview: {}, employees: true,
   additionalSections: workspaceSections, aiModules,
 };
